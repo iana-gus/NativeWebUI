@@ -38,6 +38,9 @@ public:
 	/** Receives cursor changes while a view is processing input or updating. */
 	FString* CursorTarget = nullptr;
 
+	/** True while a design-time preview loads a document. Nothing sets its values, so styles made from them are often invalid. */
+	static inline bool bIsLoadingPreview = false;
+
 private:
 	FNativeWebUIRuntime();
 

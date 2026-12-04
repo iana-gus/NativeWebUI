@@ -5,6 +5,7 @@
 #include "Dom/JsonValue.h"
 #include "JsonObjectConverter.h"
 #include "NativeWebUIData.h"
+#include "NativeWebUIRuntime.h"
 #include "SNativeWebUI.h"
 
 #if WITH_EDITOR
@@ -18,6 +19,7 @@
 bool UNativeWebUIWidget::LoadDocument(const FString& Path)
 {
 	DocumentPath = Path;
+	const TGuardValue<bool> Guard(FNativeWebUIRuntime::bIsLoadingPreview, IsDesignTime());
 	return Slate && Slate->LoadDocument(Path);
 }
 
@@ -109,7 +111,7 @@ void UNativeWebUIWidget::PostEditChangeProperty(FPropertyChangedEvent& Event)
 		Slate->LoadMarkup(TEXT("<rml><body/></rml>"));
 		if (!DocumentPath.IsEmpty())
 		{
-			Slate->LoadDocument(DocumentPath);
+			LoadDocument(DocumentPath);
 		}
 	}
 }
@@ -145,6 +147,7 @@ TSharedRef<SWidget> UNativeWebUIWidget::RebuildWidget()
 	{
 		Data = MakeShared<FNativeWebUIData>();
 	}
+	const TGuardValue<bool> Guard(FNativeWebUIRuntime::bIsLoadingPreview, IsDesignTime());
 	Slate = SNew(SNativeWebUI)
 		.Data(Data)
 		.DocumentPath(DocumentPath)

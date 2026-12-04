@@ -12,6 +12,7 @@
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
 #include "Widgets/SWindow.h"
 
@@ -161,6 +162,26 @@ bool FNativeWebUIStyleReloadTest::RunTest(const FString&)
 	TestEqual(TEXT("Original style"), GetWidthWithStyle(TEXT("#box { display: block; width: 100px; height: 10px; }")), 100.0f);
 	TestEqual(TEXT("Edited style"), GetWidthWithStyle(TEXT("#box { display: block; width: 200px; height: 10px; }")), 200.0f);
 	IFileManager::Get().Delete(*StyleFile);
+	return true;
+}
+
+/** A style made from a value that is not set warns in the game, but not in the designer, where nothing can set it. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIPreviewTest, "NativeWebUI.Preview",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIPreviewTest::RunTest(const FString&)
+{
+	const FString File = FPaths::ProjectSavedDir() / TEXT("NativeWebUI/Preview.rml");
+	FFileHelper::SaveStringToFile(TEXT("<rml><body><div id=\"bar\" data-style-width=\"health + '%'\"/></body></rml>"), *File);
+	AddExpectedMessagePlain(TEXT("width: %;"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	for (const EWidgetDesignFlags Flags : { EWidgetDesignFlags::Designing, EWidgetDesignFlags::None })
+	{
+		UNativeWebUIWidget* Widget = NewObject<UNativeWebUIWidget>();
+		Widget->SetDesignerFlags(Flags);
+		Widget->DocumentPath = TEXT("../Saved/NativeWebUI/Preview.rml");
+		const TSharedRef<SWidget> Slate = Widget->TakeWidget();
+		TestTrue(TEXT("Document loaded"), StaticCastSharedRef<SNativeWebUI>(Slate)->GetElementBounds(TEXT("bar")).IsSet());
+	}
+	IFileManager::Get().Delete(*File);
 	return true;
 }
 #endif

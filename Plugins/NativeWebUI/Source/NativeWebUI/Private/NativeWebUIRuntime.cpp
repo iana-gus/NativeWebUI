@@ -22,6 +22,10 @@ namespace
 		virtual bool LogMessage(Rml::Log::Type Type, const Rml::String& Message) override
 		{
 			const FString Text = FromRml(Message);
+			if (FNativeWebUIRuntime::bIsLoadingPreview && Text.StartsWith(TEXT("Syntax error parsing inline property declaration")))
+			{
+				Type = Rml::Log::LT_DEBUG;
+			}
 			switch (Type)
 			{
 			case Rml::Log::LT_ALWAYS:
