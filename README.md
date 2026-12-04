@@ -27,6 +27,9 @@ set its Document Path, for example `UI/Hud.rml` for `Content/UI/Hud.rml`.
 </rml>
 ```
 
+Markup and stylesheets appear in the Content Browser. Double-click one to open it in your text editor, or right-click in a
+folder to create one. Saved changes show the next time you press Play.
+
 Update it from Blueprint or C++ with `SetElementText`, `SetElementClass` and `SetElementStyle`, and handle clicks with
 `OnElementClicked`.
 

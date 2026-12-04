@@ -12,6 +12,7 @@ React (planned) -> QuickJS (planned) -> RmlUi elements, layout and styles -> Sla
 | `FNativeWebUIMesh` | same, private | Smooths curved outlines, since Slate draws without multisampling |
 | `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, clipboard, logging |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source, compiled by Unreal's build tool |
+| `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists markup and stylesheets in the Content Browser |
 | `NativeWebUIDemo` | `Source/NativeWebUIDemo` | Demo game and its end-to-end test |
 
 ## Decisions
