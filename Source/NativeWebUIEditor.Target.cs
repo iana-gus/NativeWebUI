@@ -10,6 +10,6 @@ public class NativeWebUIEditorTarget : TargetRules
 		Type = TargetType.Editor;
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
-		ExtraModuleNames.Add("NativeWebUI");
+		ExtraModuleNames.Add("NativeWebUIDemo");
 	}
 }

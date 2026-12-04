@@ -1,0 +1,22 @@
+<rml>
+<head>
+	<title>Native Web UI demo</title>
+	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+	<link type="text/rcss" href="Demo.rcss"/>
+</head>
+<body>
+	<div id="panel">
+		<h1>Native Web UI</h1>
+		<p class="lead">Markup and styles, drawn by Slate. No browser.</p>
+		<div class="stats">
+			<div class="stat"><span class="value">86</span><span class="label">Health</span></div>
+			<div class="stat"><span class="value">42</span><span class="label">Stamina</span></div>
+			<div class="stat accent"><span class="value" id="count">0</span><span class="label">Clicks</span></div>
+		</div>
+		<div class="actions">
+			<button id="increment">Count up</button>
+			<button id="reset" class="quiet">Reset</button>
+		</div>
+	</div>
+</body>
+</rml>

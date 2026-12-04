@@ -1,5 +1,6 @@
 # Unreal generated folders
 /Binaries/
+/Build/**/FileOpenOrder/
 /DerivedDataCache/
 /Intermediate/
 /Saved/

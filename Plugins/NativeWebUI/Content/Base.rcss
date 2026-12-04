@@ -1,0 +1,14 @@
+/* Browser-like defaults. RmlUi has no built-in element styles, so link this first. */
+body { font-family: Roboto; font-size: 16dp; line-height: 1.4; color: #000; width: 100%; height: 100%; }
+body, div, p, h1, h2, h3, h4, h5, h6, ul, ol, li, section, header, footer, main, nav, article, form { display: block; }
+span, a, b, i, em, strong { display: inline; }
+h1 { font-size: 2em; font-weight: bold; }
+h2 { font-size: 1.5em; font-weight: bold; }
+h3 { font-size: 1.17em; font-weight: bold; }
+b, strong { font-weight: bold; }
+i, em { font-style: italic; }
+button { display: inline-block; cursor: pointer; tab-index: auto; nav: auto; text-align: center; }
+a { cursor: pointer; }
+table { display: table; box-sizing: border-box; }
+tr { display: table-row; box-sizing: border-box; }
+td, th { display: table-cell; box-sizing: border-box; }

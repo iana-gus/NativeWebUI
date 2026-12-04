@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+
+using UnrealBuildTool;
+
+public class NativeWebUI : ModuleRules
+{
+	public NativeWebUI(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "Slate", "UMG", "InputCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "ImageCore", "RmlUiLibrary" });
+
+		// Stylesheets and markup are plain files, so they must be staged explicitly.
+		RuntimeDependencies.Add("$(PluginDir)/Content/...", StagedFileType.UFS);
+	}
+}

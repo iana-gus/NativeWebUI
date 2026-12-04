@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Widgets/SLeafWidget.h"
+
+DECLARE_DELEGATE_OneParam(FOnNativeWebUIElementClicked, const FString& /*ElementId*/);
+
+/** Slate widget that lays out and draws one markup document. */
+class NATIVEWEBUI_API SNativeWebUI : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SNativeWebUI) {}
+		/** Document to load. "/Game/UI/Hud.rml" and "/PluginName/Hud.rml" use mount points; "UI/Hud.rml" is relative to Content. */
+		SLATE_ARGUMENT(FString, DocumentPath)
+		/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
+		SLATE_EVENT(FOnNativeWebUIElementClicked, OnElementClicked)
+	SLATE_END_ARGS()
+
+	SNativeWebUI();
+	virtual ~SNativeWebUI() override;
+	void Construct(const FArguments& InArgs);
+
+	/** Replaces the current document. Returns false and logs the reason if it cannot be loaded. */
+	bool LoadDocument(const FString& Path);
+	bool LoadMarkup(const FString& Markup);
+
+	/** Change an element of the current document. Return false if no element has that id. */
+	bool SetElementText(const FString& ElementId, const FString& Text);
+	bool SetElementClass(const FString& ElementId, const FString& ClassName, bool bEnabled);
+	bool SetElementStyle(const FString& ElementId, const FString& Property, const FString& Value);
+
+	/** Returns an element's contents as markup, or an empty string if it does not exist. */
+	FString GetElementMarkup(const FString& ElementId) const;
+
+	/** Returns an element's border box in physical pixels relative to this widget, or an unset value if it does not exist. */
+	TOptional<FBox2f> GetElementBounds(const FString& ElementId) const;
+
+	/** Registers a TrueType or OpenType font for use with the font-family property. */
+	static bool LoadFont(const FString& Path, const FString& Family, bool bBold = false, bool bItalic = false);
+
+	virtual void Tick(const FGeometry& Geometry, const double CurrentTime, const float DeltaTime) override;
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
+		FSlateWindowElementList& OutElements, int32 LayerId, const FWidgetStyle& WidgetStyle, bool bParentEnabled) const override;
+	virtual FVector2D ComputeDesiredSize(float) const override;
+	virtual bool SupportsKeyboardFocus() const override { return true; }
+	virtual FReply OnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual void OnMouseLeave(const FPointerEvent& Event) override;
+	virtual FReply OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual FReply OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event) override;
+	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
+
+private:
+	class FView;
+	TUniquePtr<FView> View;
+};

@@ -5,12 +5,20 @@
 	"Description": "",
 	"Modules": [
 		{
-			"Name": "NativeWebUI",
+			"Name": "NativeWebUIDemo",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
 		}
 	],
 	"Plugins": [
+		{
+			"Name": "AndroidFileServer",
+			"Enabled": false
+		},
+		{
+			"Name": "NativeWebUI",
+			"Enabled": true
+		},
 		{
 			"Name": "ModelingToolsEditorMode",
 			"Enabled": true,

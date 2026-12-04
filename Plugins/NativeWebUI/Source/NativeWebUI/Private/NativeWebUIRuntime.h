@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RmlUiIncludes.h"
+
+class FNativeWebUIRenderer;
+
+DECLARE_LOG_CATEGORY_EXTERN(LogNativeWebUI, Log, All);
+
+inline FString FromRml(const Rml::String& Value) { return FString(UTF8_TO_TCHAR(Value.c_str())); }
+inline Rml::String ToRml(const FString& Value) { return Rml::String(TCHAR_TO_UTF8(*Value)); }
+
+/** Owns the process-wide RmlUi state. Game thread only. Starts on first use and stops before UObjects are torn down. */
+class FNativeWebUIRuntime
+{
+public:
+	/** Returns the runtime, starting it if needed, or null once the engine is exiting. */
+	static FNativeWebUIRuntime* Get();
+	static bool IsRunning();
+	static void Shutdown();
+
+	~FNativeWebUIRuntime();
+
+	FNativeWebUIRenderer& GetRenderer() { return *Renderer; }
+	bool LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic);
+
+	/**
+	 * Converts an authoring path to a file name. "/Game/UI/Hud.rml" and "/PluginName/Hud.rml" use Unreal's mount points;
+	 * a path without a leading slash is relative to the project's Content folder.
+	 */
+	static FString ResolvePath(const FString& Path);
+
+	/** Receives cursor changes while a view is processing input or updating. */
+	FString* CursorTarget = nullptr;
+
+private:
+	FNativeWebUIRuntime();
+
+	TUniquePtr<Rml::SystemInterface> System;
+	TUniquePtr<Rml::FileInterface> Files;
+	TUniquePtr<FNativeWebUIRenderer> Renderer;
+};
