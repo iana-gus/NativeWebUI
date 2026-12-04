@@ -1,14 +1,15 @@
 # Native Web UI
 
 Build Unreal Engine interfaces with web-style markup and stylesheets. Slate draws them directly: there is no embedded
-browser. React and TypeScript support is the next milestone.
+browser. React and TypeScript support is at the proof-of-concept stage.
 
 **Status:** early experiment. Unreal Engine 5.8, tested on Windows only.
 
 ## Try the demo
 
 1. Open `NativeWebUI.uproject` with Unreal Engine 5.8 and let it compile the modules.
-2. Press Play. The panel comes from `Content/UI/Demo.rml` and `Demo.rcss`; the counter lives in C++.
+2. Press Play. The panel comes from `Content/UI/Demo.rml` and `Demo.rcss`. Health and stamina are set in C++;
+   the counter and buttons are React components, in `UI/Demo.tsx`.
 
 ## Use it in a project
 
@@ -56,6 +57,48 @@ Handle clicks with `OnElementClicked`. `SetElementText`, `SetElementClass` and `
 To include markup in a packaged game, add its folder to **Project Settings > Packaging > Additional Non-Asset Directories
 to Package**.
 
+### Use React
+
+React components appear inside an element of a markup file. To change or add some, install [Node.js](https://nodejs.org) and
+run `npm install` once in the project folder.
+
+1. Write a component in `UI`, such as `UI/Hello.tsx`:
+
+   ```tsx
+   import { render } from "native-web-ui";
+   import { useState } from "react";
+
+   function Hello() {
+   	const [count, setCount] = useState(0);
+   	return <button onClick={() => setCount(count + 1)}>Clicked {count} times</button>;
+   }
+
+   render(<Hello />, "hello");
+   ```
+
+2. Run `npm run build`. This checks the types and writes `Content/UI/Hello.js`. While working, `npm run watch` rebuilds
+   after each save, with fuller error messages; run `npm run build` again before committing.
+3. In the markup file's head, add `<script src="Hello.js"/>`. In its body, add `<div id="hello"/>`.
+4. Press Play. Errors and `console.log` go to Unreal's Output Log.
+
+To exchange data with the game, import `useValue` and `sendEvent` from `native-web-ui`:
+
+```tsx
+function Health() {
+	const health = useValue("health", 100); // 100 until the game sets a value.
+	return <button onClick={() => sendEvent("heal", 25)}>Heal ({health})</button>;
+}
+```
+
+- `useValue` reads what **Set UI Value** or `SetValue` set, and updates the component when it changes.
+- `sendEvent` calls **On UI Event** on the Native Web UI widget. To read what was sent, use **Get UI Value** with the event's
+  name, here `heal`. Sending replaces any value with that name, so do not name an event after a value such as `health`.
+- Structure members lose their spaces when React reads them, as in markup. When sending a structure, write the member's exact
+  name: `sendEvent("buy", { "Item Name": "Sword" })`.
+
+Style values need units, such as `style={{ width: "10dp" }}`. There is no `window`,
+`document` or `fetch`; `Plugins/NativeWebUI/React/native.d.ts` lists what scripts can use.
+
 ## What differs from a browser
 
 Markup and styles follow RmlUi's [RML and RCSS](https://mikke89.github.io/RmlUiDoc/), which resemble HTML and CSS but are
@@ -71,5 +114,7 @@ input methods (IME), and Unreal localisation.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The plugin includes [RmlUi](https://github.com/mikke89/RmlUi) (MIT) and links the FreeType
-library that ships with Unreal Engine.
+MIT, see [LICENSE](LICENSE). The plugin includes [RmlUi](https://github.com/mikke89/RmlUi) and
+[QuickJS-ng](https://github.com/quickjs-ng/quickjs) (both MIT), and links the FreeType library that ships with Unreal Engine.
+Built scripts contain [React](https://github.com/facebook/react) (MIT). The build tools, esbuild (MIT) and TypeScript
+(Apache 2.0), are not shipped.

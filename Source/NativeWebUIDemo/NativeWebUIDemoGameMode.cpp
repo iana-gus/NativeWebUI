@@ -13,26 +13,21 @@ TSharedRef<SWidget> UNativeWebUIDemoScreen::RebuildWidget()
 	{
 		Document = WidgetTree->ConstructWidget<UNativeWebUIWidget>();
 		Document->DocumentPath = TEXT("UI/Demo.rml");
-		Document->OnElementClicked.AddDynamic(this, &UNativeWebUIDemoScreen::HandleElementClicked);
+		Document->OnUIEvent.AddDynamic(this, &UNativeWebUIDemoScreen::HandleUIEvent);
 		Document->SetValue(TEXT("health"), MakeShared<FJsonValueNumber>(86));
 		Document->SetValue(TEXT("stamina"), MakeShared<FJsonValueNumber>(42));
-		Document->SetValue(TEXT("count"), MakeShared<FJsonValueNumber>(Count));
 		WidgetTree->RootWidget = Document;
 	}
 	return Super::RebuildWidget();
 }
 
-void UNativeWebUIDemoScreen::HandleElementClicked(const FString& ElementId)
+void UNativeWebUIDemoScreen::HandleUIEvent(const FString& EventName)
 {
-	if (ElementId == TEXT("increment"))
+	if (EventName == TEXT("damage"))
 	{
-		++Count;
+		const double Health = Document->GetValue(TEXT("health"))->AsNumber() - Document->GetValue(EventName)->AsNumber();
+		Document->SetValue(TEXT("health"), MakeShared<FJsonValueNumber>(FMath::Max(0.0, Health)));
 	}
-	else if (ElementId == TEXT("reset"))
-	{
-		Count = 0;
-	}
-	Document->SetValue(TEXT("count"), MakeShared<FJsonValueNumber>(Count));
 }
 
 void ANativeWebUIDemoGameMode::BeginPlay()

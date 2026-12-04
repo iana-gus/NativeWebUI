@@ -23,6 +23,7 @@ void FNativeWebUIData::SetValue(const FString& Name, const TSharedPtr<FJsonValue
 	FEntry& Entry = Entries[ToRml(Name)];
 	Entry.Value = Value;
 	Entry.bChanged = true;
+	++Revision;
 }
 
 TSharedPtr<FJsonValue> FNativeWebUIData::GetValue(const FString& Name) const
@@ -86,6 +87,7 @@ bool FNativeWebUIData::Get(void* Pointer, Rml::Variant& OutValue)
 bool FNativeWebUIData::Set(void* Pointer, const Rml::Variant& NewValue)
 {
 	TSharedPtr<FJsonValue>& Value = GetSlot(Pointer);
+	++Revision;
 	switch (NewValue.GetType())
 	{
 	case Rml::Variant::BOOL:

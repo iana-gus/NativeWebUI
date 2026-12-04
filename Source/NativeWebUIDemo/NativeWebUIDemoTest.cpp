@@ -29,6 +29,20 @@ namespace
 		return nullptr;
 	}
 
+	void Click(const SNativeWebUI& Document, const TCHAR* ElementId, int32 Times)
+	{
+		const FGeometry& Geometry = Document.GetTickSpaceGeometry();
+		const FVector2f Center = Document.GetElementBounds(ElementId)->GetCenter() / Geometry.Scale;
+		const FVector2D Position(Geometry.LocalToAbsolute(Center));
+		FSlateApplication& Slate = FSlateApplication::Get();
+		for (int32 Index = 0; Index < Times; ++Index)
+		{
+			const TSet<FKey> Pressed = { EKeys::LeftMouseButton };
+			Slate.ProcessMouseButtonDownEvent(nullptr, FPointerEvent(0, Position, Position, Pressed, EKeys::LeftMouseButton, 0, FModifierKeysState()));
+			Slate.ProcessMouseButtonUpEvent(FPointerEvent(0, Position, Position, TSet<FKey>(), EKeys::LeftMouseButton, 0, FModifierKeysState()));
+		}
+	}
+
 	void SaveScreenshot(const TCHAR* Name)
 	{
 		TArray<FColor> Pixels;
@@ -45,7 +59,7 @@ namespace
 	}
 }
 
-/** Clicks the demo's button through Slate. Run with -game, since it needs the demo screen in a game viewport. */
+/** Clicks the demo's buttons through Slate. Run with -game, since it needs the demo screen in a game viewport. */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIDemoTest, "NativeWebUIDemo.CountClicks",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FNativeWebUIDemoTest::RunTest(const FString&)
@@ -58,20 +72,14 @@ bool FNativeWebUIDemoTest::RunTest(const FString&)
 		}
 		SaveScreenshot(TEXT("DemoBefore.png"));
 
-		const FGeometry& Geometry = Document->GetTickSpaceGeometry();
-		const FVector2f Center = Document->GetElementBounds(TEXT("increment"))->GetCenter() / Geometry.Scale;
-		const FVector2D Position(Geometry.LocalToAbsolute(Center));
-		FSlateApplication& Slate = FSlateApplication::Get();
-		for (int32 Click = 0; Click < 3; ++Click)
-		{
-			const TSet<FKey> Pressed = { EKeys::LeftMouseButton };
-			Slate.ProcessMouseButtonDownEvent(nullptr, FPointerEvent(0, Position, Position, Pressed, EKeys::LeftMouseButton, 0, FModifierKeysState()));
-			Slate.ProcessMouseButtonUpEvent(FPointerEvent(0, Position, Position, TSet<FKey>(), EKeys::LeftMouseButton, 0, FModifierKeysState()));
-		}
+		Click(*Document, TEXT("increment"), 3);
+		Click(*Document, TEXT("damage"), 4);
 	}, 3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this] {
 		const TSharedPtr<SNativeWebUI> Document = FindDocument();
 		TestEqual(TEXT("Counter text"), Document ? Document->GetElementMarkup(TEXT("count")) : FString(), FString(TEXT("3")));
+		TestEqual(TEXT("Game code reduced the health"), Document ? Document->GetElementMarkup(TEXT("health")) : FString(), FString(TEXT("46")));
+		TestEqual(TEXT("React saw the new health"), Document ? Document->GetElementMarkup(TEXT("warning")) : FString(), FString(TEXT("Low health: 46")));
 		SaveScreenshot(TEXT("DemoAfter.png"));
 	}, 1.0f));
 	return true;

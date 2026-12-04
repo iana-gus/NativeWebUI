@@ -1,0 +1,5 @@
+body { color: white; pointer-events: none; }
+#panel { pointer-events: auto; width: 300dp; margin: 24dp; padding: 16dp; background-color: #141a26; }
+#bar { height: 12dp; background-color: #333; }
+#fill { height: 12dp; background-color: #5fd4a4; }
+button { padding: 8dp 16dp; background-color: #2f6fed; }

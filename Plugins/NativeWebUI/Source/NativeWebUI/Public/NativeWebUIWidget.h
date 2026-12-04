@@ -12,6 +12,7 @@ class FNativeWebUIData;
 class SNativeWebUI;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIElementClickedEvent, const FString&, ElementId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIScriptEvent, const FString&, EventName);
 
 /** UMG widget that displays a markup document. Give it a size through its slot; it has no intrinsic size. */
 UCLASS(meta = (DisplayName = "Native Web UI"))
@@ -27,6 +28,10 @@ public:
 	/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
 	UPROPERTY(BlueprintAssignable, Category = "Native Web UI")
 	FNativeWebUIElementClickedEvent OnElementClicked;
+
+	/** Called when a React component uses sendEvent. If it sent a value too, read it with Get UI Value and the event's name. */
+	UPROPERTY(BlueprintAssignable, Category = "Native Web UI", meta = (DisplayName = "On UI Event"))
+	FNativeWebUIScriptEvent OnUIEvent;
 
 	/** Shows another document. */
 	UFUNCTION(BlueprintCallable, Category = "Native Web UI")

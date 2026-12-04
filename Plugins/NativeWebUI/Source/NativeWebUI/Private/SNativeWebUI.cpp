@@ -5,6 +5,7 @@
 #include "Dom/JsonValue.h"
 #include "InputCoreTypes.h"
 #include "NativeWebUIData.h"
+#include "NativeWebUIDocument.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
 
@@ -109,6 +110,7 @@ public:
 	{
 		if (Event.GetId() == Rml::EventId::Load)
 		{
+			static_cast<FNativeWebUIDocument*>(Event.GetTargetElement())->SetData(Data);
 			DeclareFormValues(*Event.GetTargetElement());
 			return;
 		}
@@ -146,6 +148,7 @@ public:
 	bool IsInteracting() const { return GetContext() && Context->IsMouseInteracting(); }
 
 	FOnNativeWebUIElementClicked OnClicked;
+	FOnNativeWebUIEvent OnEvent;
 	FString Cursor;
 	const TSharedRef<FNativeWebUIData> Data;
 
@@ -198,6 +201,7 @@ void SNativeWebUI::Construct(const FArguments& InArgs)
 {
 	View = MakeUnique<FView>(InArgs._Data ? InArgs._Data.ToSharedRef() : MakeShared<FNativeWebUIData>());
 	View->OnClicked = InArgs._OnElementClicked;
+	View->OnEvent = InArgs._OnUIEvent;
 	SetCanTick(true);
 	ForceVolatile(true);
 	SetClipping(EWidgetClipping::ClipToBounds);
@@ -283,6 +287,18 @@ bool SNativeWebUI::LoadFont(const FString& Path, const FString& Family, bool bBo
 
 void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, const float DeltaTime)
 {
+	// A handler may remove this widget.
+	const TSharedRef<SWidget> KeepAlive = AsShared();
+	const TArray<TPair<FString, TSharedPtr<FJsonValue>>> Events = MoveTemp(View->Data->PendingEvents);
+	for (const TPair<FString, TSharedPtr<FJsonValue>>& Event : Events)
+	{
+		if (Event.Value)
+		{
+			View->Data->SetValue(Event.Key, Event.Value);
+		}
+		View->OnEvent.ExecuteIfBound(Event.Key);
+	}
+
 	const FVector2f Size = FVector2f(Geometry.GetLocalSize()) * Geometry.Scale;
 	View->Process([&](Rml::Context& Context) {
 		Context.SetDimensions(Rml::Vector2i(FMath::Max(1, FMath::RoundToInt32(Size.X)), FMath::Max(1, FMath::RoundToInt32(Size.Y))));

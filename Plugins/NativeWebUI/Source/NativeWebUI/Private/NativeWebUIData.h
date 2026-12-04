@@ -21,6 +21,12 @@ public:
 	void SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value);
 	TSharedPtr<FJsonValue> GetValue(const FString& Name) const;
 
+	/** Changes whenever any value does. */
+	uint32 GetRevision() const { return Revision; }
+
+	/** Events sent by scripts, with an optional value each. The widget delivers them when no script is running. */
+	TArray<TPair<FString, TSharedPtr<FJsonValue>>> PendingEvents;
+
 	/** Starts supplying a context. Call before it loads a document. */
 	void Attach(Rml::Context& Context);
 
@@ -43,4 +49,5 @@ private:
 
 	/** RmlUi keeps pointers to entries, and its names are case-sensitive; TMap offers neither. */
 	std::map<Rml::String, FEntry> Entries;
+	uint32 Revision = 0;
 };

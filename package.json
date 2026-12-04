@@ -1,0 +1,20 @@
+{
+  "name": "native-web-ui-project",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "Plugins/NativeWebUI/React"
+  ],
+  "scripts": {
+    "build": "tsc && esbuild UI/*.tsx --bundle --minify --target=es2023 --outdir=Content/UI",
+    "watch": "esbuild UI/*.tsx --bundle --target=es2023 --outdir=Content/UI --watch"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-reconciler": "0.34.1",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-reconciler": "0.34.0",
+    "typescript": "7.0.2"
+  }
+}

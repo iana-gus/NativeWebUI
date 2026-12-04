@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MIT
+
+/// <reference path="native.d.ts" />
+
+import { createContext, useSyncExternalStore, type ReactNode } from "react";
+import Reconciler from "react-reconciler";
+import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, NoEventPriority } from "react-reconciler/constants";
+
+type Props = Record<string, any>;
+
+interface Instance {
+	element: NativeElement;
+	props: Props;
+	listening: Set<string>;
+}
+
+let updatePriority: number = NoEventPriority;
+let eventPriority: number = DefaultEventPriority;
+
+/** Unused, but React's development build rejects null. */
+const hostContext = {};
+
+const isEvent = (name: string) => /^on[A-Z]/.test(name);
+const toKebabCase = (name: string) => name.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
+
+function setAttributes({ element }: Instance, oldProps: Props, newProps: Props) {
+	for (const name of new Set([...Object.keys(oldProps), ...Object.keys(newProps)])) {
+		const value = newProps[name];
+		if (value === oldProps[name] || name === "children" || isEvent(name)) {
+			continue;
+		}
+		if (name === "style") {
+			const oldStyle: Props = oldProps.style ?? {};
+			const newStyle: Props = value ?? {};
+			for (const property of new Set([...Object.keys(oldStyle), ...Object.keys(newStyle)])) {
+				if (newStyle[property] !== oldStyle[property]) {
+					element.setStyle(toKebabCase(property), newStyle[property] == null ? null : String(newStyle[property]));
+				}
+			}
+		} else {
+			const isRemoved = value == null || value === false;
+			element.setAttribute(name === "className" ? "class" : name, isRemoved ? null : value === true ? "" : String(value));
+		}
+	}
+}
+
+/** Listens once for each kind of event, then calls whichever handler the latest render provided. */
+function addListeners(instance: Instance) {
+	for (const name of Object.keys(instance.props)) {
+		if (isEvent(name) && !instance.listening.has(name)) {
+			instance.listening.add(name);
+			instance.element.addEventListener(name.slice(2).toLowerCase(), event => {
+				const previous = eventPriority;
+				eventPriority = DiscreteEventPriority;
+				try {
+					instance.props[name]?.(event);
+				} finally {
+					eventPriority = previous;
+				}
+			});
+		}
+	}
+}
+
+const reconciler = Reconciler({
+	rendererPackageName: "native-web-ui",
+	rendererVersion: "0.1.0",
+	extraDevToolsConfig: null,
+	bindToConsole: (method: string, args: any[]) => () => (console as any)[method]?.(...args),
+	isPrimaryRenderer: true,
+	supportsMutation: true,
+	supportsPersistence: false,
+	supportsHydration: false,
+
+	createInstance(type: string, props: Props): Instance {
+		const instance = { element: ui.createElement(type), props, listening: new Set<string>() };
+		setAttributes(instance, {}, props);
+		return instance;
+	},
+	createTextInstance: (text: string) => ui.createText(text),
+	appendInitialChild: (parent: Instance, child: Instance | NativeElement) => insert(parent.element, child),
+	finalizeInitialChildren: (_instance: Instance, _type: string, props: Props) => Object.keys(props).some(isEvent),
+	commitMount: addListeners,
+	commitUpdate(instance: Instance, _type: string, oldProps: Props, newProps: Props) {
+		setAttributes(instance, oldProps, newProps);
+		instance.props = newProps;
+		addListeners(instance);
+	},
+	commitTextUpdate: (text: NativeElement, _old: string, value: string) => text.setText(value),
+	shouldSetTextContent: () => false,
+	getPublicInstance: (instance: Instance | NativeElement) => toElement(instance),
+
+	appendChild: (parent: Instance, child: Instance | NativeElement) => insert(parent.element, child),
+	appendChildToContainer: insert,
+	insertBefore: (parent: Instance, child: Instance | NativeElement, next: Instance | NativeElement) => insert(parent.element, child, next),
+	insertInContainerBefore: insert,
+	removeChild: (_parent: Instance, child: Instance | NativeElement) => toElement(child).remove(),
+	removeChildFromContainer: (_parent: NativeElement, child: Instance | NativeElement) => toElement(child).remove(),
+	clearContainer() {},
+	hideInstance: (instance: Instance) => instance.element.setStyle("display", "none"),
+	unhideInstance: (instance: Instance, props: Props) => instance.element.setStyle("display", props.style?.display ?? null),
+	hideTextInstance: (text: NativeElement) => text.setText(""),
+	unhideTextInstance: (text: NativeElement, value: string) => text.setText(value),
+
+	scheduleTimeout: setTimeout,
+	cancelTimeout: clearTimeout,
+	noTimeout: -1,
+	supportsMicrotasks: true,
+	scheduleMicrotask: queueMicrotask,
+	setCurrentUpdatePriority: (priority: number) => void (updatePriority = priority),
+	getCurrentUpdatePriority: () => updatePriority,
+	resolveUpdatePriority: () => updatePriority || eventPriority,
+
+	// React requires the rest, but these features do not apply here.
+	getRootHostContext: () => hostContext,
+	getChildHostContext: () => hostContext,
+	prepareForCommit: () => null,
+	resetAfterCommit() {},
+	preparePortalMount() {},
+	getInstanceFromNode: () => null,
+	beforeActiveInstanceBlur() {},
+	afterActiveInstanceBlur() {},
+	prepareScopeUpdate() {},
+	getInstanceFromScope: () => null,
+	detachDeletedInstance() {},
+	NotPendingTransition: null,
+	HostTransitionContext: createContext(null),
+	resetFormInstance() {},
+	requestPostPaintCallback() {},
+	shouldAttemptEagerTransition: () => false,
+	trackSchedulerEvent() {},
+	resolveEventType: () => null,
+	resolveEventTimeStamp: () => -1.1,
+	maySuspendCommit: () => false,
+	maySuspendCommitOnUpdate: () => false,
+	maySuspendCommitInSyncRender: () => false,
+	preloadInstance: () => true,
+	startSuspendingCommit: () => null,
+	suspendInstance() {},
+	suspendOnActiveViewTransition() {},
+	waitForCommitToBeReady: () => null,
+	getSuspendedCommitReason: () => null,
+});
+
+function toElement(child: Instance | NativeElement): NativeElement {
+	return "element" in child ? child.element : child;
+}
+
+function insert(parent: NativeElement, child: Instance | NativeElement, next?: Instance | NativeElement) {
+	parent.insertBefore(toElement(child), next ? toElement(next) : null);
+}
+
+/** Shows a component inside the document's element with this id. */
+export function render(node: ReactNode, id: string) {
+	const container = ui.getElementById(id);
+	if (!container) {
+		throw new Error(`There is no element with the id "${id}"`);
+	}
+	const logError = (error: unknown) => console.error(error);
+	const root = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "", logError, logError, logError, () => {}, null);
+	// Render now, so that the first frame is complete.
+	reconciler.updateContainerSync(node, root, null, null);
+	reconciler.flushSyncWork();
+}
+
+const values = new Map<string, { json: string | null; value: unknown }>();
+const subscribers = new Set<() => void>();
+ui.document.addEventListener("valuechange", () => subscribers.forEach(notify => notify()));
+
+function subscribe(callback: () => void) {
+	subscribers.add(callback);
+	return () => void subscribers.delete(callback);
+}
+
+/** Returns the same object until the value changes, as React requires. */
+function readValue(name: string) {
+	const json = ui.getValue(name);
+	let entry = values.get(name);
+	if (!entry || entry.json !== json) {
+		entry = { json, value: json === null ? null : JSON.parse(json, removeSpacesFromNames)[0] };
+		values.set(name, entry);
+	}
+	return entry.value;
+}
+
+/** Blueprint structure members can contain spaces. Markup leaves them out too. */
+function removeSpacesFromNames(_key: string, value: any) {
+	return value && typeof value === "object" && !Array.isArray(value)
+		? Object.fromEntries(Object.entries(value).map(([name, member]) => [name.replaceAll(" ", ""), member]))
+		: value;
+}
+
+/** Reads a value set by the game, and renders again when it changes. Returns the fallback until the game sets it. */
+export function useValue<T>(name: string, fallback: T): T {
+	return (useSyncExternalStore(subscribe, () => readValue(name)) as T | null) ?? fallback;
+}
+
+/** Calls On UI Event in the game, which can read the value with Get UI Value and the event's name. */
+export function sendEvent(name: string, value?: unknown) {
+	ui.sendEvent(name, JSON.stringify(value === undefined ? [] : [value]));
+}

@@ -10,7 +10,7 @@
 
 class UNativeWebUIWidget;
 
-/** Shows Content/UI/Demo.rml and keeps a click counter in game code. */
+/** Shows Content/UI/Demo.rml. Its buttons are React components in UI/Demo.tsx. */
 UCLASS()
 class UNativeWebUIDemoScreen : public UUserWidget
 {
@@ -21,12 +21,10 @@ protected:
 
 private:
 	UFUNCTION()
-	void HandleElementClicked(const FString& ElementId);
+	void HandleUIEvent(const FString& EventName);
 
 	UPROPERTY()
 	TObjectPtr<UNativeWebUIWidget> Document;
-
-	int32 Count = 0;
 };
 
 UCLASS()

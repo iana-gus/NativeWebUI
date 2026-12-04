@@ -9,6 +9,7 @@ class FJsonValue;
 class FNativeWebUIData;
 
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIElementClicked, const FString& /*ElementId*/);
+DECLARE_DELEGATE_OneParam(FOnNativeWebUIEvent, const FString& /*EventName*/);
 
 /** Slate widget that lays out and draws one markup document. */
 class NATIVEWEBUI_API SNativeWebUI : public SLeafWidget
@@ -19,6 +20,8 @@ public:
 		SLATE_ARGUMENT(FString, DocumentPath)
 		/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
 		SLATE_EVENT(FOnNativeWebUIElementClicked, OnElementClicked)
+		/** Called when a script sends an event. If it sent a value too, GetValue with the event's name returns it. */
+		SLATE_EVENT(FOnNativeWebUIEvent, OnUIEvent)
 		/** Values kept by the owner of this widget. Optional. */
 		SLATE_ARGUMENT(TSharedPtr<FNativeWebUIData>, Data)
 	SLATE_END_ARGS()

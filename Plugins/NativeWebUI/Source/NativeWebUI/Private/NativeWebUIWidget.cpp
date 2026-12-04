@@ -156,6 +156,12 @@ TSharedRef<SWidget> UNativeWebUIWidget::RebuildWidget()
 			{
 				This->OnElementClicked.Broadcast(ElementId);
 			}
+		})
+		.OnUIEvent_Lambda([WeakThis = TWeakObjectPtr<UNativeWebUIWidget>(this)](const FString& EventName) {
+			if (UNativeWebUIWidget* This = WeakThis.Get())
+			{
+				This->OnUIEvent.Broadcast(EventName);
+			}
 		});
 	return Slate.ToSharedRef();
 }

@@ -186,6 +186,92 @@ bool FNativeWebUIPreviewTest::RunTest(const FString&)
 }
 #endif
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIScriptTest, "NativeWebUI.Script",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIScriptTest::RunTest(const FString&)
+{
+	AddExpectedErrorPlain(TEXT("Error: thrown"), EAutomationExpectedErrorFlags::Contains, 1);
+	AddExpectedErrorPlain(TEXT("Unhandled promise rejection: Error: rejected"), EAutomationExpectedErrorFlags::Contains, 1);
+	AddExpectedErrorPlain(TEXT("An element cannot contain itself"), EAutomationExpectedErrorFlags::Contains, 1);
+
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body, div { display: block; font-family: Roboto; } #button { width: 100px; height: 50px; }
+		</style><script>
+		const root = ui.getElementById("root");
+		const add = (id, parent, text) => {
+			const element = ui.createElement("div");
+			element.setAttribute("id", id);
+			const label = ui.createText(text);
+			element.insertBefore(label, null);
+			parent.insertBefore(element, null);
+			return { element, label };
+		};
+		const button = add("button", root, "");
+		const result = add("result", root, "waiting");
+		const log = [];
+
+		// Removing the clicked element must be safe, and promises must settle before the next event.
+		button.element.addEventListener("click", event => {
+			log.push(event.type, event.button);
+			Promise.resolve().then(() => { button.element.remove(); log.push("removed"); result.label.setText(log.join(" ")); });
+		});
+
+		const timer = setInterval(() => { clearInterval(timer); add("timed", root, "done"); }, 0);
+		clearTimeout(setTimeout(() => add("cleared", root, ""), 0));
+		Promise.reject(new Error("rejected"));
+		(async () => { try { await Promise.reject(new Error("handled")); } catch { } })();
+		try { root.insertBefore(root, null); } catch (error) { console.error(error.message); }
+		ui.createElement("div"); // Never added to the document.
+		throw new Error("thrown");
+		</script></head><body><div id="root"/></body></rml>)"));
+	TestEqual(TEXT("Elements exist as soon as the document has loaded"), Widget->GetElementMarkup(TEXT("result")), FString(TEXT("waiting")));
+
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Timer ran"), Widget->GetElementMarkup(TEXT("timed")), FString(TEXT("done")));
+	TestFalse(TEXT("Cleared timer did not run"), Widget->GetElementBounds(TEXT("cleared")).IsSet());
+
+	Widget->OnMouseButtonDown(Geometry, MakePointerEvent(FVector2f(50, 25)));
+	Widget->OnMouseButtonUp(Geometry, MakePointerEvent(FVector2f(50, 25)));
+	TestEqual(TEXT("Click handled"), Widget->GetElementMarkup(TEXT("result")), FString(TEXT("click 0 removed")));
+	TestFalse(TEXT("Button removed"), Widget->GetElementBounds(TEXT("button")).IsSet());
+	Widget->Tick(Geometry, 0, 0);
+	return true;
+}
+
+/** A script reads a value, answers with an event, and the handler closes the widget. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIScriptEventTest, "NativeWebUI.ScriptEvent",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIScriptEventTest::RunTest(const FString&)
+{
+	TArray<FString> Events;
+	TSharedPtr<SNativeWebUI> Widget = SNew(SNativeWebUI).OnUIEvent_Lambda([&](const FString& Name) {
+		Events.Add(Name);
+		if (Name == TEXT("answer"))
+		{
+			TestEqual(TEXT("Event value"), Widget->GetValue(Name)->AsObject()->GetNumberField(TEXT("doubled")), 42.0);
+			Widget.Reset();
+		}
+	});
+	Widget->LoadMarkup(TEXT(R"(<rml><head><script>
+		ui.sendEvent("loaded", "[]");
+		ui.document.addEventListener("valuechange", () => {
+			const json = ui.getValue("question");
+			if (json) {
+				ui.sendEvent("answer", JSON.stringify([{ doubled: JSON.parse(json)[0] * 2 }]));
+			}
+		});
+		</script></head><body/></rml>)"));
+	TestTrue(TEXT("Events wait for the next tick"), Events.IsEmpty());
+	Widget->SetValue(TEXT("question"), MakeShared<FJsonValueNumber>(21));
+	Widget->Tick(MakePageGeometry(), 0, 0);
+	Widget->Tick(MakePageGeometry(), 0, 0);
+	TestEqual(TEXT("Events"), FString::Join(Events, TEXT(",")), FString(TEXT("loaded,answer")));
+	TestFalse(TEXT("Widget closed"), Widget.IsValid());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIRenderTest, "NativeWebUI.Render",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FNativeWebUIRenderTest::RunTest(const FString&)

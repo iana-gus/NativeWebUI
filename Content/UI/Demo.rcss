@@ -15,6 +15,7 @@ body {
 }
 .lead { color: #9aa7bf; margin-bottom: 24dp; }
 .stats { display: flex; gap: 12dp; }
+#app { display: block; margin-top: 12dp; }
 .stat {
 	flex: 1;
 	padding: 16dp;
@@ -25,6 +26,7 @@ body {
 .value { font-size: 32dp; font-weight: bold; }
 .label { font-size: 14dp; color: #9aa7bf; }
 .accent .value { color: #5fd4a4; }
+#warning { color: #ff8a7a; margin-top: 16dp; }
 .actions { display: flex; gap: 12dp; margin-top: 24dp; }
 button {
 	padding: 10dp 20dp;

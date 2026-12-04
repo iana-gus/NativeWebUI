@@ -16,6 +16,11 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "QuickJSLibrary",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "NativeWebUI",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
