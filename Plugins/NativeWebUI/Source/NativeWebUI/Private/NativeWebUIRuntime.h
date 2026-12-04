@@ -32,6 +32,9 @@ public:
 	 */
 	static FString ResolvePath(const FString& Path);
 
+	/** Every document uses this data model, so markup needs no data-model attribute. */
+	static constexpr const char* DataModelName = "ui";
+
 	/** Receives cursor changes while a view is processing input or updating. */
 	FString* CursorTarget = nullptr;
 
@@ -41,4 +44,5 @@ private:
 	TUniquePtr<Rml::SystemInterface> System;
 	TUniquePtr<Rml::FileInterface> Files;
 	TUniquePtr<FNativeWebUIRenderer> Renderer;
+	TUniquePtr<Rml::ElementInstancer> DocumentInstancer;
 };

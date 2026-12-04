@@ -3,6 +3,7 @@
 #include "NativeWebUIDemoGameMode.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "Dom/JsonValue.h"
 #include "GameFramework/PlayerController.h"
 #include "NativeWebUIWidget.h"
 
@@ -13,6 +14,9 @@ TSharedRef<SWidget> UNativeWebUIDemoScreen::RebuildWidget()
 		Document = WidgetTree->ConstructWidget<UNativeWebUIWidget>();
 		Document->DocumentPath = TEXT("UI/Demo.rml");
 		Document->OnElementClicked.AddDynamic(this, &UNativeWebUIDemoScreen::HandleElementClicked);
+		Document->SetValue(TEXT("health"), MakeShared<FJsonValueNumber>(86));
+		Document->SetValue(TEXT("stamina"), MakeShared<FJsonValueNumber>(42));
+		Document->SetValue(TEXT("count"), MakeShared<FJsonValueNumber>(Count));
 		WidgetTree->RootWidget = Document;
 	}
 	return Super::RebuildWidget();
@@ -28,7 +32,7 @@ void UNativeWebUIDemoScreen::HandleElementClicked(const FString& ElementId)
 	{
 		Count = 0;
 	}
-	Document->SetElementText(TEXT("count"), FText::AsNumber(Count));
+	Document->SetValue(TEXT("count"), MakeShared<FJsonValueNumber>(Count));
 }
 
 void ANativeWebUIDemoGameMode::BeginPlay()

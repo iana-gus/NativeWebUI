@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RmlUiIncludes.h"
+
+#include <map>
+
+class FJsonValue;
+
+/**
+ * Named values that markup can show, such as {{health}}. Exposes JSON values to RmlUi's data binding, and outlives the Slate
+ * widget so that values can be set before a UMG widget is on screen and survive its removal.
+ */
+class FNativeWebUIData final : private Rml::VariableDefinition
+{
+public:
+	FNativeWebUIData() : VariableDefinition(Rml::DataVariableType::Scalar) {}
+
+	void SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value);
+	TSharedPtr<FJsonValue> GetValue(const FString& Name) const;
+
+	/** Starts supplying a context. Call before it loads a document. */
+	void Attach(Rml::Context& Context);
+
+	/** Tells the attached context about values set since the last call. */
+	void Flush(Rml::Context& Context);
+
+private:
+	struct FEntry
+	{
+		TSharedPtr<FJsonValue> Value;
+		bool bBound = false;
+		bool bChanged = false;
+	};
+
+	// Each pointer is a TSharedPtr<FJsonValue>*, either in an entry or inside its value.
+	virtual bool Get(void* Pointer, Rml::Variant& OutValue) override;
+	virtual bool Set(void* Pointer, const Rml::Variant& NewValue) override;
+	virtual int Size(void* Pointer) override;
+	virtual Rml::DataVariable Child(void* Pointer, const Rml::DataAddressEntry& Address) override;
+
+	/** RmlUi keeps pointers to entries, and its names are case-sensitive; TMap offers neither. */
+	std::map<Rml::String, FEntry> Entries;
+};

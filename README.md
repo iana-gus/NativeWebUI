@@ -12,8 +12,12 @@ browser. React and TypeScript support is the next milestone.
 
 ## Use it in a project
 
-Copy `Plugins/NativeWebUI` into your project's `Plugins` folder, then add a **Native Web UI** widget to a UMG widget and
-set its Document Path, for example `UI/Hud.rml` for `Content/UI/Hud.rml`.
+1. Copy `Plugins/NativeWebUI` into your project's `Plugins` folder.
+2. In the Content Browser, right-click in a folder and create a **UI Markup** file, such as the one below.
+3. Right-click the file and choose **Create Widget Blueprint**.
+4. Show it like any other widget, with **Create Widget** and **Add to Viewport**.
+
+You can also add a **Native Web UI** widget to an existing Widget Blueprint and pick its **Document Path**.
 
 ```html
 <rml>
@@ -23,15 +27,31 @@ set its Document Path, for example `UI/Hud.rml` for `Content/UI/Hud.rml`.
 		#panel { display: flex; gap: 12dp; padding: 24dp; background-color: #141a26; color: white; }
 	</style>
 </head>
-<body><div id="panel">Health <b id="health">100</b></div></body>
+<body><div id="panel">Health <b>{{health}}</b></div></body>
 </rml>
 ```
 
-Markup and stylesheets appear in the Content Browser. Double-click one to open it in your text editor, or right-click in a
-folder to create one. Saved changes show the next time you press Play.
+Double-click a markup or stylesheet file to open it in your text editor. Saved changes show the next time you press Play.
 
-Update it from Blueprint or C++ with `SetElementText`, `SetElementClass` and `SetElementStyle`, and handle clicks with
-`OnElementClicked`.
+### Show gameplay data
+
+Write a name in the markup, then set it with the **Set UI Value** Blueprint node or `SetValue` in C++ (add the `Json` module). Everything that uses
+the name updates. Names are case-sensitive.
+
+| Markup | Result |
+|---|---|
+| `{{health}}` | Shows the value. `{{health \| round}}` rounds it |
+| `data-style-width="health + '%'"` | Sets a style |
+| `data-class-low="health < 25"` | Adds the class `low` while true |
+| `data-if="alive"` | Shows the element while true |
+| `<p data-for="item : items">{{item.name}}</p>` | Repeats for each item of an array, here an array of structures |
+| `<input type="text" data-value="player"/>` | Lets the player change the value. Read it with **Get UI Value** |
+| `<input type="checkbox" data-checked="ready"/>` | The same for a checkbox |
+
+Use member names without their spaces: `Item Name` becomes `item.itemName`. Set values used in styles in **On Initialized**,
+before the document loads, or RmlUi logs a warning about the missing value.
+
+Handle clicks with `OnElementClicked`. `SetElementText`, `SetElementClass` and `SetElementStyle` change one element by id.
 
 To include markup in a packaged game, add its folder to **Project Settings > Packaging > Additional Non-Asset Directories
 to Package**.

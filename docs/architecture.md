@@ -10,9 +10,10 @@ React (planned) -> QuickJS (planned) -> RmlUi elements, layout and styles -> Sla
 | `UNativeWebUIWidget` | same | UMG and Blueprint wrapper |
 | `FNativeWebUIRenderer` | same, private | Turns RmlUi triangles into Slate custom vertices |
 | `FNativeWebUIMesh` | same, private | Smooths curved outlines, since Slate draws without multisampling |
+| `FNativeWebUIData` | same, private | Named values shown by markup, kept as JSON |
 | `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, clipboard, logging |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source, compiled by Unreal's build tool |
-| `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists markup and stylesheets in the Content Browser |
+| `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists markup and stylesheets in the Content Browser, and creates Widget Blueprints from markup |
 | `NativeWebUIDemo` | `Source/NativeWebUIDemo` | Demo game and its end-to-end test |
 
 ## Decisions
@@ -20,6 +21,8 @@ React (planned) -> QuickJS (planned) -> RmlUi elements, layout and styles -> Sla
 - **RmlUi owns the document tree.** React will update RmlUi elements directly. A second tree would only need syncing.
 - **RmlUi is compiled from source.** No prebuilt libraries to maintain for each platform.
 - **RmlUi types stay out of public headers.** It can be upgraded or replaced without breaking users.
+- **Gameplay data reaches markup as named JSON values.** One Blueprint node accepts any type, RmlUi's data binding shows it,
+  and React can receive the same values later.
 - **Slate custom vertices come first.** They clip, layer and fade like any other widget. Their cost is that geometry is
   copied every frame, and effects that need render targets are not possible. An RHI renderer can replace
   `FNativeWebUIRenderer` later.

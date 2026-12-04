@@ -4,6 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
 #include "ImageCore.h"
@@ -56,6 +58,71 @@ bool FNativeWebUILayoutTest::RunTest(const FString&)
 	TestEqual(TEXT("flex: 1 takes a quarter"), A->Max.X, 100.0f);
 	TestEqual(TEXT("flex: 3 takes the rest"), B->GetSize().X, 300.0f);
 	TestFalse(TEXT("Unknown ids are reported"), Widget->SetElementText(TEXT("missing"), TEXT("x")));
+	return true;
+}
+
+/** Values set after loading reach text, styles and lists, and typing into a field changes its value. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIDataTest, "NativeWebUI.Data",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIDataTest::RunTest(const FString&)
+{
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; font-family: Roboto; font-size: 20px; }
+		div, input { display: block; height: 20px; }
+		input { width: 200px; }
+		</style></head><body>
+		<input id="name" type="text" data-value="player" value="Ann"/>
+		<input type="checkbox" data-checked="ready" checked=""/>
+		<div id="health">{{health}} HP</div><div id="bar" data-style-width="health + 'px'"/>
+		<div id="list"><p data-for="item : items">{{item.itemName}} x{{item.Count}};</p></div><div id="size">{{items.size}}</div>
+		<div id="literal"/>
+		</body></rml>)"));
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+
+	const auto SetItems = [&](int32 Num) {
+		TArray<TSharedPtr<FJsonValue>> Items;
+		for (int32 Index = 1; Index <= Num; ++Index)
+		{
+			TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
+			Item->SetStringField(TEXT("item Name"), FString::Printf(TEXT("Potion%d"), Index));
+			Item->SetNumberField(TEXT("count"), Index);
+			Items.Add(MakeShared<FJsonValueObject>(Item));
+		}
+		Widget->SetValue(TEXT("items"), MakeShared<FJsonValueArray>(Items));
+		Widget->Tick(Geometry, 0, 0);
+	};
+	Widget->SetValue(TEXT("health"), MakeShared<FJsonValueNumber>(75));
+	SetItems(2);
+	TestEqual(TEXT("Text"), Widget->GetElementMarkup(TEXT("health")), FString(TEXT("75 HP")));
+	const TOptional<FBox2f> Bar = Widget->GetElementBounds(TEXT("bar"));
+	TestEqual(TEXT("Style"), Bar ? Bar->GetSize().X : 0.0f, 75.0f);
+	TestTrue(TEXT("List"), Widget->GetElementMarkup(TEXT("list")).Contains(TEXT("Potion1 x1;")));
+	TestTrue(TEXT("List end"), Widget->GetElementMarkup(TEXT("list")).Contains(TEXT("Potion2 x2;")));
+	TestEqual(TEXT("List size"), Widget->GetElementMarkup(TEXT("size")), FString(TEXT("2")));
+
+	SetItems(1);
+	TestFalse(TEXT("Removed item"), Widget->GetElementMarkup(TEXT("list")).Contains(TEXT("Potion2")));
+	Widget->SetValue(TEXT("health"), MakeShared<FJsonValueNumber>(72.5f));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Changed text"), Widget->GetElementMarkup(TEXT("health")), FString(TEXT("72.5 HP")));
+
+	const auto GetText = [&](const TCHAR* Name) {
+		const TSharedPtr<FJsonValue> Value = Widget->GetValue(Name);
+		return Value ? Value->AsString() : FString();
+	};
+	TestEqual(TEXT("Initial field value"), GetText(TEXT("player")), FString(TEXT("Ann")));
+	TestEqual(TEXT("Initial checkbox value"), GetText(TEXT("ready")), FString(TEXT("true")));
+	const FPointerEvent Event = MakePointerEvent(FVector2f(150, 10));
+	Widget->OnMouseButtonDown(Geometry, Event);
+	Widget->OnMouseButtonUp(Geometry, Event);
+	Widget->OnKeyChar(Geometry, FCharacterEvent(TEXT('a'), FModifierKeysState(), 0, false));
+	TestEqual(TEXT("Typed field value"), GetText(TEXT("player")), FString(TEXT("Anna")));
+
+	Widget->SetElementText(TEXT("literal"), TEXT("{{health}} <b>"));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Plain text is not evaluated"), Widget->GetElementMarkup(TEXT("literal")), FString(TEXT("{{health}} &lt;b&gt;")));
 	return true;
 }
 

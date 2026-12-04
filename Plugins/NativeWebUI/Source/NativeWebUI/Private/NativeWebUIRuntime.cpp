@@ -108,6 +108,16 @@ namespace
 
 		virtual size_t Tell(Rml::FileHandle Handle) override { return reinterpret_cast<FOpenFile*>(Handle)->Offset; }
 	};
+
+	class FDocumentInstancer final : public Rml::ElementInstancerGeneric<Rml::ElementDocument>
+	{
+		virtual Rml::ElementPtr InstanceElement(Rml::Element* Parent, const Rml::String& Tag, const Rml::XMLAttributes& Attributes) override
+		{
+			Rml::ElementPtr Document = ElementInstancerGeneric::InstanceElement(Parent, Tag, Attributes);
+			Document->SetAttribute("data-model", Rml::String(FNativeWebUIRuntime::DataModelName));
+			return Document;
+		}
+	};
 }
 
 FNativeWebUIRuntime* FNativeWebUIRuntime::Get()
@@ -141,11 +151,13 @@ FNativeWebUIRuntime::FNativeWebUIRuntime()
 	: System(MakeUnique<FSystemInterface>())
 	, Files(MakeUnique<FFileInterface>())
 	, Renderer(MakeUnique<FNativeWebUIRenderer>())
+	, DocumentInstancer(MakeUnique<FDocumentInstancer>())
 {
 	Rml::SetSystemInterface(System.Get());
 	Rml::SetFileInterface(Files.Get());
 	Rml::SetRenderInterface(Renderer.Get());
 	verify(Rml::Initialise());
+	Rml::Factory::RegisterElementInstancer("body", DocumentInstancer.Get());
 }
 
 FNativeWebUIRuntime::~FNativeWebUIRuntime()

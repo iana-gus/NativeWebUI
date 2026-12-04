@@ -5,6 +5,9 @@
 #include "CoreMinimal.h"
 #include "Widgets/SLeafWidget.h"
 
+class FJsonValue;
+class FNativeWebUIData;
+
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIElementClicked, const FString& /*ElementId*/);
 
 /** Slate widget that lays out and draws one markup document. */
@@ -16,6 +19,8 @@ public:
 		SLATE_ARGUMENT(FString, DocumentPath)
 		/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
 		SLATE_EVENT(FOnNativeWebUIElementClicked, OnElementClicked)
+		/** Values kept by the owner of this widget. Optional. */
+		SLATE_ARGUMENT(TSharedPtr<FNativeWebUIData>, Data)
 	SLATE_END_ARGS()
 
 	SNativeWebUI();
@@ -25,6 +30,12 @@ public:
 	/** Replaces the current document. Returns false and logs the reason if it cannot be loaded. */
 	bool LoadDocument(const FString& Path);
 	bool LoadMarkup(const FString& Markup);
+
+	/** Sets a value that markup can show, such as {{health}}. Arrays work with data-for. Form fields can change it. */
+	void SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value);
+
+	/** Returns null if no value has that name. */
+	TSharedPtr<FJsonValue> GetValue(const FString& Name) const;
 
 	/** Change an element of the current document. Return false if no element has that id. */
 	bool SetElementText(const FString& ElementId, const FString& Text);

@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: MIT
 
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetToolsModule.h"
+#include "Blueprint/WidgetTree.h"
+#include "ContentBrowserDataMenuContexts.h"
 #include "ContentBrowserDataSubsystem.h"
 #include "ContentBrowserFileDataCore.h"
 #include "ContentBrowserFileDataSource.h"
+#include "Editor.h"
 #include "IContentBrowserDataModule.h"
 #include "Interfaces/IPluginManager.h"
+#include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "NativeWebUIWidget.h"
+#include "Styling/SlateIconFinder.h"
+#include "Subsystems/AssetEditorSubsystem.h"
+#include "ToolMenus.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
+#include "WidgetBlueprint.h"
+#include "WidgetBlueprintOperationUtils.h"
 
 #define LOCTEXT_NAMESPACE "NativeWebUIContentBrowser"
 
@@ -32,6 +44,7 @@ public:
 	virtual void ShutdownModule() override
 	{
 		FCoreDelegates::GetOnPostEngineInit().RemoveAll(this);
+		UToolMenus::UnregisterOwner(this);
 		DataSource.Reset();
 	}
 
@@ -53,6 +66,49 @@ private:
 			return FFileHelper::SaveStringToFile(Template, *FileName);
 		});
 		return Type;
+	}
+
+	/** Creates a Widget Blueprint next to a markup file, showing that file, and opens it. */
+	static void CreateWidgetBlueprint(const FString& DocumentPath)
+	{
+		FString PackageName;
+		FString AssetName;
+		FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get().CreateUniqueAssetName(
+			FPaths::GetPath(DocumentPath) / (TEXT("WBP_") + FPaths::GetBaseFilename(DocumentPath)), FString(), PackageName, AssetName);
+
+		UWidgetBlueprint* Blueprint = FWidgetBlueprintOperationUtils::CreateWidgetBlueprint(CreatePackage(*PackageName), *AssetName,
+			BPTYPE_Normal, UUserWidget::StaticClass(), nullptr, NAME_None, /*bRegisterAndCompile=*/false);
+		if (!Blueprint)
+		{
+			return;
+		}
+		UNativeWebUIWidget* Widget = Blueprint->WidgetTree->ConstructWidget<UNativeWebUIWidget>(UNativeWebUIWidget::StaticClass(), "WebUI");
+		Widget->DocumentPath = DocumentPath;
+		Blueprint->WidgetTree->RootWidget = Widget;
+		Blueprint->OnVariableAdded(Widget->GetFName());
+
+		FKismetEditorUtilities::CompileBlueprint(Blueprint);
+		Blueprint->MarkPackageDirty();
+		FAssetRegistryModule::AssetCreated(Blueprint);
+		GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->OpenEditorForAsset(Blueprint);
+	}
+
+	static void AddMenuEntries(UToolMenu* Menu)
+	{
+		const UContentBrowserDataMenuContext_FileMenu* Context = Menu->FindContext<UContentBrowserDataMenuContext_FileMenu>();
+		if (!Context || Context->SelectedItems.Num() != 1)
+		{
+			return;
+		}
+		const FString Path = Context->SelectedItems[0].GetInternalPath().ToString();
+		if (FPaths::GetExtension(Path) == TEXT("rml"))
+		{
+			FToolMenuSection& Section = Menu->AddSection("NativeWebUI", LOCTEXT("MenuSection", "Native Web UI"), FToolMenuInsert(NAME_None, EToolMenuInsertType::First));
+			Section.AddMenuEntry("CreateWidgetBlueprint", LOCTEXT("CreateWidgetBlueprint", "Create Widget Blueprint"),
+				LOCTEXT("CreateWidgetBlueprintTip", "Creates a Widget Blueprint that shows this markup file."),
+				FSlateIconFinder::FindIconForClass(UWidgetBlueprint::StaticClass()),
+				FToolMenuExecuteAction::CreateLambda([Path](const FToolMenuContext&) { CreateWidgetBlueprint(Path); }));
+		}
 	}
 
 	void Register()
@@ -84,6 +140,10 @@ private:
 			}
 		}
 		IContentBrowserDataModule::Get().GetSubsystem()->ActivateDataSource("NativeWebUIData");
+
+		FToolMenuOwnerScoped MenuOwner(this);
+		UToolMenus::Get()->ExtendMenu("ContentBrowser.ItemContextMenu.NativeWebUIData")
+			->AddDynamicSection("NativeWebUIDynamic", FNewToolMenuDelegate::CreateStatic(&FNativeWebUIContentBrowserModule::AddMenuEntries));
 	}
 
 	TStrongObjectPtr<UContentBrowserFileDataSource> DataSource;

@@ -8,8 +8,12 @@ public class NativeWebUI : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "Slate", "UMG", "InputCore" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "ImageCore", "RmlUiLibrary" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "Slate", "UMG", "InputCore", "Json" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "ImageCore", "JsonUtilities", "RmlUiLibrary" });
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.Add("Projects");
+		}
 
 		// Stylesheets and markup are plain files, so they must be staged explicitly.
 		RuntimeDependencies.Add("$(PluginDir)/Content/...", StagedFileType.UFS);

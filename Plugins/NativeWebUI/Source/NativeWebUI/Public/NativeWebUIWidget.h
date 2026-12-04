@@ -7,6 +7,8 @@
 
 #include "NativeWebUIWidget.generated.h"
 
+class FJsonValue;
+class FNativeWebUIData;
 class SNativeWebUI;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIElementClickedEvent, const FString&, ElementId);
@@ -19,7 +21,7 @@ class NATIVEWEBUI_API UNativeWebUIWidget : public UWidget
 
 public:
 	/** Document shown when the widget is created, such as "/Game/UI/Hud.rml" or "UI/Hud.rml". */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Native Web UI")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Native Web UI", meta = (GetOptions = "GetDocumentOptions"))
 	FString DocumentPath;
 
 	/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
@@ -29,6 +31,15 @@ public:
 	/** Shows another document. */
 	UFUNCTION(BlueprintCallable, Category = "Native Web UI")
 	bool LoadDocument(const FString& Path);
+
+	/**
+	 * Sets a value that markup can show, such as {{health}}. Arrays work with data-for, and form fields with data-value can
+	 * change it. Names are case-sensitive. Works before the widget is on screen.
+	 */
+	void SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value);
+
+	/** Returns null if no value has that name. */
+	TSharedPtr<FJsonValue> GetValue(const FString& Name) const;
 
 	/** Replaces an element's contents with plain text. */
 	UFUNCTION(BlueprintCallable, Category = "Native Web UI")
@@ -45,11 +56,33 @@ public:
 	virtual void ReleaseSlateResources(bool bReleaseChildren) override;
 #if WITH_EDITOR
 	virtual const FText GetPaletteCategory() override;
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& Event) override;
 #endif
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 
 private:
+	/**
+	 * Sets a value that markup can show, such as {{health}}.
+	 * @param Name Case-sensitive name used in the markup.
+	 * @param Value A number, text, boolean, structure, or an array of them for data-for lists.
+	 */
+	UFUNCTION(BlueprintCallable, CustomThunk, Category = "Native Web UI", meta = (DisplayName = "Set UI Value", CustomStructureParam = "Value"))
+	void K2_SetValue(const FString& Name, const int32& Value);
+	DECLARE_FUNCTION(execK2_SetValue);
+
+	/** Reads a value, such as what the player typed into a field with data-value. Returns false if it does not exist or has another type. */
+	UFUNCTION(BlueprintPure, CustomThunk, Category = "Native Web UI", meta = (DisplayName = "Get UI Value", CustomStructureParam = "Value"))
+	bool K2_GetValue(const FString& Name, int32& Value) const;
+	DECLARE_FUNCTION(execK2_GetValue);
+
+#if WITH_EDITOR
+	/** Lists the markup files of the project and its plugins. */
+	UFUNCTION()
+	static TArray<FString> GetDocumentOptions();
+#endif
+
 	TSharedPtr<SNativeWebUI> Slate;
+	TSharedPtr<FNativeWebUIData> Data;
 };

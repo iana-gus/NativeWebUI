@@ -2,7 +2,9 @@
 
 #include "SNativeWebUI.h"
 
+#include "Dom/JsonValue.h"
 #include "InputCoreTypes.h"
+#include "NativeWebUIData.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
 
@@ -44,13 +46,16 @@ namespace
 class SNativeWebUI::FView final : public Rml::EventListener
 {
 public:
-	FView()
+	explicit FView(const TSharedRef<FNativeWebUIData>& InData)
+		: Data(InData)
 	{
 		if (FNativeWebUIRuntime::Get())
 		{
 			static int32 NextId = 0;
 			Name = ToRml(FString::Printf(TEXT("NativeWebUI_%d"), NextId++));
 			Context = Rml::CreateContext(Name, Rml::Vector2i(1, 1));
+			Data->Attach(*Context);
+			Context->AddEventListener("load", this, true);
 		}
 	}
 
@@ -69,6 +74,10 @@ public:
 	Rml::Context* BeginLoad() const
 	{
 		Rml::Context* Active = GetContext();
+		if (Active)
+		{
+			Data->Flush(*Active);
+		}
 #if WITH_EDITOR
 		if (Active)
 		{
@@ -98,6 +107,11 @@ public:
 
 	virtual void ProcessEvent(Rml::Event& Event) override
 	{
+		if (Event.GetId() == Rml::EventId::Load)
+		{
+			DeclareFormValues(*Event.GetTargetElement());
+			return;
+		}
 		for (const Rml::Element* Element = Event.GetTargetElement(); Element; Element = Element->GetParentNode())
 		{
 			if (!Element->GetId().empty())
@@ -133,8 +147,45 @@ public:
 
 	FOnNativeWebUIElementClicked OnClicked;
 	FString Cursor;
+	const TSharedRef<FNativeWebUIData> Data;
 
 private:
+	/** Form fields can only write to values that exist, so creates the missing ones from what the fields contain. */
+	void DeclareFormValues(Rml::Element& Root)
+	{
+		Rml::ElementList Fields;
+		Root.QuerySelectorAll(Fields, "[data-value]:not([data-for]), [data-checked]:not([data-for])");
+		TMap<FString, TSharedPtr<FJsonValue>> Initial;
+		for (Rml::Element* Field : Fields)
+		{
+			const bool bIsChecked = Field->HasAttribute("data-checked");
+			const FString ValueName = FromRml(Field->GetAttribute<Rml::String>(bIsChecked ? "data-checked" : "data-value", ""));
+			const Rml::ElementFormControl* Control = rmlui_dynamic_cast<Rml::ElementFormControl*>(Field);
+			if (!Control || Data->GetValue(ValueName) || ValueName.Contains(TEXT(".")) || ValueName.Contains(TEXT("[")))
+			{
+				continue;
+			}
+			const bool bIsRadio = Field->GetAttribute<Rml::String>("type", "") == "radio";
+			if (bIsChecked && !bIsRadio)
+			{
+				Initial.Add(ValueName, MakeShared<FJsonValueBoolean>(Field->HasAttribute("checked")));
+			}
+			else if (!bIsRadio || Field->HasAttribute("checked"))
+			{
+				Initial.Add(ValueName, MakeShared<FJsonValueString>(FromRml(Control->GetValue())));
+			}
+			else if (!Initial.Contains(ValueName))
+			{
+				Initial.Add(ValueName, MakeShared<FJsonValueString>(FString()));
+			}
+		}
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : Initial)
+		{
+			Data->SetValue(Pair.Key, Pair.Value);
+		}
+		Data->Flush(*Context);
+	}
+
 	Rml::String Name;
 	Rml::Context* Context = nullptr;
 	Rml::ElementDocument* Document = nullptr;
@@ -145,7 +196,7 @@ SNativeWebUI::~SNativeWebUI() = default;
 
 void SNativeWebUI::Construct(const FArguments& InArgs)
 {
-	View = MakeUnique<FView>();
+	View = MakeUnique<FView>(InArgs._Data ? InArgs._Data.ToSharedRef() : MakeShared<FNativeWebUIData>());
 	View->OnClicked = InArgs._OnElementClicked;
 	SetCanTick(true);
 	ForceVolatile(true);
@@ -168,12 +219,24 @@ bool SNativeWebUI::LoadMarkup(const FString& Markup)
 	return Context && View->SetDocument(Context->LoadDocumentFromMemory(ToRml(Markup), "inline.rml"));
 }
 
+void SNativeWebUI::SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value)
+{
+	View->Data->SetValue(Name, Value);
+}
+
+TSharedPtr<FJsonValue> SNativeWebUI::GetValue(const FString& Name) const
+{
+	return View->Data->GetValue(Name);
+}
+
 bool SNativeWebUI::SetElementText(const FString& ElementId, const FString& Text)
 {
 	Rml::Element* Element = View->Find(ElementId);
 	if (Element)
 	{
-		Element->SetInnerRML(Rml::StringUtilities::EncodeRml(ToRml(Text)));
+		// A text node, unlike markup, shows "{{" as it is.
+		Element->SetInnerRML("");
+		Element->AppendChild(Element->GetOwnerDocument()->CreateTextNode(ToRml(Text)));
 	}
 	return Element != nullptr;
 }
@@ -224,6 +287,7 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 	View->Process([&](Rml::Context& Context) {
 		Context.SetDimensions(Rml::Vector2i(FMath::Max(1, FMath::RoundToInt32(Size.X)), FMath::Max(1, FMath::RoundToInt32(Size.Y))));
 		Context.SetDensityIndependentPixelRatio(Geometry.Scale);
+		View->Data->Flush(Context);
 		return Context.Update();
 	});
 }
