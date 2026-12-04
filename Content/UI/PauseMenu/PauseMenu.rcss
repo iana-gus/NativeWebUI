@@ -1,0 +1,25 @@
+body { font-size: 22dp; color: #f2f4f8; }
+#app, #menu { width: 100%; height: 100%; }
+#menu { display: flex; align-items: center; justify-content: center; background-color: #05070cb0; }
+#panel { width: 480dp; padding: 32dp; background-color: #10151f; border-radius: 12dp; }
+h1 { margin-bottom: 20dp; font-size: 34dp; }
+
+/* Everything that can be selected shows the same outline when it is. */
+button, input { border: 2dp transparent; border-radius: 8dp; }
+:focus-visible { border-color: #ffffff; }
+
+button { display: block; padding: 12dp; margin-top: 10dp; background-color: #232c3d; transition: background-color 0.1s; }
+button:hover, button:focus-visible { background-color: #2f6fed; }
+
+.setting { display: flex; align-items: center; justify-content: space-between; height: 52dp; }
+input { box-sizing: border-box; tab-index: auto; nav: auto; cursor: pointer; }
+
+input[type=range] { width: 220dp; height: 28dp; padding: 0 4dp; }
+slidertrack { height: 6dp; margin-top: 9dp; border-radius: 3dp; background-color: #3a465e; }
+sliderprogress { height: 6dp; border-radius: 3dp; background-color: #2f6fed; }
+sliderbar { width: 16dp; height: 16dp; margin-top: 4dp; border-radius: 8dp; background-color: #f2f4f8; }
+
+input[type=checkbox] { width: 30dp; height: 30dp; background-color: #3a465e; }
+input[type=checkbox]:checked { background-color: #2f6fed; }
+
+input[type=text] { width: 220dp; height: 40dp; padding: 3dp 8dp; background-color: #232c3d; cursor: text; }

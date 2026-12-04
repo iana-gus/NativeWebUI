@@ -6,6 +6,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
 #include "ImageCore.h"
@@ -14,6 +15,9 @@
 #include "Misc/Paths.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
+#include "Widgets/Colors/SColorBlock.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/SWindow.h"
 
 namespace
@@ -272,42 +276,61 @@ bool FNativeWebUIScriptEventTest::RunTest(const FString&)
 	return true;
 }
 
+namespace
+{
+	/** Draws a widget in a window of 400 x 200 pixels, keeps the result as an image file and checks its pixels. */
+	struct FScreenshot
+	{
+		FScreenshot(FAutomationTestBase& InTest, const TSharedRef<SWidget>& Widget, const TCHAR* Name)
+			: Test(InTest)
+		{
+			TSharedRef<SWindow> Window = SNew(SWindow)
+				.ClientSize(FVector2D(400, 200)).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false)
+				.FocusWhenFirstShown(false)[Widget];
+			FSlateApplication::Get().AddWindow(Window);
+			FSlateApplication::Get().TakeScreenshot(Widget, Pixels, Size); // The first frame uploads textures.
+			const bool bCaptured = FSlateApplication::Get().TakeScreenshot(Widget, Pixels, Size);
+			FSlateApplication::Get().DestroyWindowImmediately(Window);
+			if (!Test.TestTrue(TEXT("Screenshot taken"), bCaptured && Size.X >= 400 && Size.Y >= 200))
+			{
+				Size = FIntVector(400, 200, 0);
+				Pixels.Init(FColor::Magenta, Size.X * Size.Y);
+			}
+			for (FColor& Pixel : Pixels)
+			{
+				Pixel.A = 255;
+			}
+			FImageUtils::SaveImageByExtension(*(FPaths::ProjectSavedDir() / TEXT("NativeWebUI") / Name), FImageView(Pixels.GetData(), Size.X, Size.Y));
+		}
+
+		FColor Get(int32 X, int32 Y) const { return Pixels[Y * Size.X + X]; }
+
+		void Expect(const TCHAR* What, int32 X, int32 Y, FColor Color, int32 Tolerance = 3) const
+		{
+			const FColor Actual = Get(X, Y);
+			const bool bMatches = FMath::Abs(Actual.R - Color.R) <= Tolerance && FMath::Abs(Actual.G - Color.G) <= Tolerance
+				&& FMath::Abs(Actual.B - Color.B) <= Tolerance;
+			Test.TestTrue(FString::Printf(TEXT("%s: expected %s, got %s"), What, *Color.ToString(), *Actual.ToString()), bMatches);
+		}
+
+		FAutomationTestBase& Test;
+		TArray<FColor> Pixels;
+		FIntVector Size;
+	};
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIRenderTest, "NativeWebUI.Render",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FNativeWebUIRenderTest::RunTest(const FString&)
 {
 	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
 	Widget->LoadMarkup(Page);
-	TSharedRef<SWindow> Window = SNew(SWindow)
-		.ClientSize(FVector2D(400, 200)).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false)
-		.FocusWhenFirstShown(false)[Widget];
-	FSlateApplication::Get().AddWindow(Window);
+	const FScreenshot Screenshot(*this, Widget, TEXT("RenderTest.png"));
 
-	TArray<FColor> Pixels;
-	FIntVector Size;
-	FSlateApplication::Get().TakeScreenshot(Widget, Pixels, Size); // The first frame uploads textures.
-	const bool bCaptured = FSlateApplication::Get().TakeScreenshot(Widget, Pixels, Size);
-	FSlateApplication::Get().DestroyWindowImmediately(Window);
-	if (!TestTrue(TEXT("Screenshot taken"), bCaptured && Size.X >= 400 && Size.Y >= 200))
-	{
-		return false;
-	}
-
-	for (FColor& Pixel : Pixels)
-	{
-		Pixel.A = 255;
-	}
-	FImageUtils::SaveImageByExtension(*(FPaths::ProjectSavedDir() / TEXT("NativeWebUI/RenderTest.png")), FImageView(Pixels.GetData(), Size.X, Size.Y));
-
-	const auto Expect = [&](const TCHAR* What, int32 X, int32 Y, FColor Color) {
-		const FColor Actual = Pixels[Y * Size.X + X];
-		const bool bMatches = FMath::Abs(Actual.R - Color.R) <= 3 && FMath::Abs(Actual.G - Color.G) <= 3 && FMath::Abs(Actual.B - Color.B) <= 3;
-		TestTrue(FString::Printf(TEXT("%s: expected %s, got %s"), What, *Color.ToString(), *Actual.ToString()), bMatches);
-	};
-	Expect(TEXT("Opaque colour"), 50, 50, FColor(255, 0, 0));
-	Expect(TEXT("Background"), 300, 180, FColor(0x10, 0x20, 0x30));
+	Screenshot.Expect(TEXT("Opaque colour"), 50, 50, FColor(255, 0, 0));
+	Screenshot.Expect(TEXT("Background"), 300, 180, FColor(0x10, 0x20, 0x30));
 	// Browsers blend in sRGB: half of #00ff00 over #102030.
-	Expect(TEXT("Translucent colour"), 250, 50, FColor(8, 144, 24));
+	Screenshot.Expect(TEXT("Translucent colour"), 250, 50, FColor(8, 144, 24));
 
 	const TOptional<FBox2f> Text = Widget->GetElementBounds(TEXT("text"));
 	int32 Brightest = 0;
@@ -315,27 +338,115 @@ bool FNativeWebUIRenderTest::RunTest(const FString&)
 	{
 		for (int32 X = 0; X < 60; ++X)
 		{
-			Brightest = FMath::Max<int32>(Brightest, Pixels[Y * Size.X + X].R);
+			Brightest = FMath::Max<int32>(Brightest, Screenshot.Get(X, Y).R);
 		}
 	}
 	TestTrue(TEXT("Text is drawn in white"), Brightest > 240);
 
 	const int32 ClipY = Widget->GetElementBounds(TEXT("clip"))->GetCenter().Y;
-	Expect(TEXT("Inside overflow: hidden"), 25, ClipY, FColor(0, 0, 255));
-	Expect(TEXT("Outside overflow: hidden"), 100, ClipY, FColor(0x10, 0x20, 0x30));
+	Screenshot.Expect(TEXT("Inside overflow: hidden"), 25, ClipY, FColor(0, 0, 255));
+	Screenshot.Expect(TEXT("Outside overflow: hidden"), 100, ClipY, FColor(0x10, 0x20, 0x30));
 
 	int32 NumBlended = 0;
 	for (int32 Y = 120; Y < 140; ++Y)
 	{
 		for (int32 X = 300; X < 320; ++X)
 		{
-			const uint8 Red = Pixels[Y * Size.X + X].R;
+			const uint8 Red = Screenshot.Get(X, Y).R;
 			NumBlended += Red > 0x30 && Red < 0xe0;
 		}
 	}
 	TestTrue(FString::Printf(TEXT("Rounded corner is smooth (%d blended pixels)"), NumBlended), NumBlended >= 10);
-	Expect(TEXT("Inside a rounded box's straight edge"), 300, 150, FColor::White);
-	Expect(TEXT("Outside a rounded box's straight edge"), 299, 150, FColor(0x10, 0x20, 0x30));
+	Screenshot.Expect(TEXT("Inside a rounded box's straight edge"), 300, 150, FColor::White);
+	Screenshot.Expect(TEXT("Outside a rounded box's straight edge"), 299, 150, FColor(0x10, 0x20, 0x30));
+	return true;
+}
+
+/** Image files and texture assets keep their colours and transparency. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIImageTest, "NativeWebUI.Image",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIImageTest::RunTest(const FString&)
+{
+	FColor Pixels[16];
+	for (int32 Index = 0; Index < 16; ++Index)
+	{
+		Pixels[Index] = Index % 4 < 2 ? FColor(200, 100, 0, 128) : FColor(0, 0, 255);
+	}
+	FImageUtils::SaveImageByExtension(*(FPaths::ProjectSavedDir() / TEXT("NativeWebUI/Translucent.png")), FImageView(Pixels, 4, 4));
+
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #ffffff; }
+		img, #tiled { position: absolute; top: 10px; width: 60px; height: 60px; }
+		#tiled { left: 150px; decorator: image(../Saved/NativeWebUI/Translucent.png repeat); }
+		</style></head><body>
+		<img src="../Saved/NativeWebUI/Translucent.png" style="left: 10px"/>
+		<img src="/Engine/EngineResources/Gray" style="left: 80px"/>
+		<div id="tiled"/>
+		</body></rml>)"));
+	const FScreenshot Screenshot(*this, Widget, TEXT("ImageTest.png"));
+
+	Screenshot.Expect(TEXT("Translucent image file"), 20, 40, FColor(227, 177, 127));
+
+	FSlateBrush Brush;
+	Brush.SetResourceObject(LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/Gray")));
+	const TSharedRef<SWidget> Image = SNew(SOverlay)
+		+ SOverlay::Slot()[SNew(SColorBlock).Color(FLinearColor::White)]
+		+ SOverlay::Slot()[SNew(SImage).Image(&Brush)];
+	const FScreenshot Reference(*this, Image, TEXT("ImageReference.png"));
+	Screenshot.Expect(TEXT("Texture asset, as Slate draws it"), 95, 25, Reference.Get(100, 50));
+	Screenshot.Expect(TEXT("Edge of an image, which must not show the opposite edge"), 80, 25, Reference.Get(100, 50));
+	Screenshot.Expect(TEXT("First pixel of a tile"), 150, 40, FColor(227, 177, 127));
+	Screenshot.Expect(TEXT("Same pixel of the next tile"), 154, 40, FColor(227, 177, 127));
+	Screenshot.Expect(TEXT("Last pixel of a tile"), 157, 40, FColor(0, 0, 255));
+	return true;
+}
+
+/** Gradients, rounded clipping, box shadows and blur. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIEffectsTest, "NativeWebUI.Effects",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIEffectsTest::RunTest(const FString&)
+{
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #ffffff; }
+		div { display: block; }
+		body > div { position: absolute; width: 60px; height: 60px; }
+		#linear { left: 10px; top: 10px; decorator: linear-gradient(to right, #ff0000, #0000ff); }
+		#radial { left: 80px; top: 10px; decorator: radial-gradient(circle closest-side, #ffffff, #000000); }
+		#conic { left: 150px; top: 10px; decorator: conic-gradient(#ff0000 25%, #00ff00 25% 50%, #0000ff 50%); border-radius: 30px; }
+		#clip { left: 10px; top: 100px; border-radius: 20px; overflow: hidden; }
+		#inner { width: 60px; height: 60px; background-color: #0000ff; }
+		#shadow { left: 100px; top: 100px; background-color: #ff0000; box-shadow: #000000 0px 0px 20px; }
+		#inset { left: 190px; top: 100px; background-color: #ffffff; box-shadow: #000000 0px 0px 20px inset; }
+		#blur { left: 280px; top: 100px; background-color: #000000; filter: blur(5px); }
+		#bar { left: 0px; top: 190px; width: 400px; height: 10px; background-color: #00ff00; box-shadow: #000000 0px 0px 10px; }
+		</style></head><body>
+		<div id="linear"/><div id="radial"/><div id="conic"/><div id="clip"><div id="inner"/></div>
+		<div id="shadow"/><div id="inset"/><div id="blur"/><div id="bar"/>
+		</body></rml>)"));
+	const FScreenshot Screenshot(*this, Widget, TEXT("EffectsTest.png"));
+
+	Screenshot.Expect(TEXT("Start of a linear gradient"), 10, 40, FColor(253, 0, 2));
+	Screenshot.Expect(TEXT("Middle of a linear gradient"), 40, 40, FColor(126, 0, 129));
+	Screenshot.Expect(TEXT("Centre of a radial gradient"), 110, 40, FColor(249, 249, 249), 5);
+	Screenshot.Expect(TEXT("Halfway out in a radial gradient"), 125, 40, FColor(125, 125, 125), 5);
+	Screenshot.Expect(TEXT("First quarter of a conic gradient"), 190, 30, FColor(255, 0, 0));
+	Screenshot.Expect(TEXT("Second quarter of a conic gradient"), 190, 50, FColor(0, 255, 0));
+	Screenshot.Expect(TEXT("Last half of a conic gradient"), 170, 40, FColor(0, 0, 255));
+	Screenshot.Expect(TEXT("Inside rounded clipping"), 40, 130, FColor(0, 0, 255));
+	Screenshot.Expect(TEXT("Outside rounded clipping"), 12, 102, FColor::White);
+	// A blurred edge is half as dark as the shape, as in browsers.
+	Screenshot.Expect(TEXT("Box with a shadow"), 101, 130, FColor(255, 0, 0));
+	Screenshot.Expect(TEXT("Shadow next to its box"), 99, 130, FColor(133, 133, 133), 8);
+	Screenshot.Expect(TEXT("End of the shadow"), 72, 130, FColor::White);
+	Screenshot.Expect(TEXT("Inset shadow at the edge"), 190, 130, FColor(133, 133, 133), 8);
+	Screenshot.Expect(TEXT("Inset shadow one pixel further"), 191, 130, FColor(143, 143, 143), 5);
+	Screenshot.Expect(TEXT("Inside an inset shadow"), 220, 130, FColor::White);
+	Screenshot.Expect(TEXT("Edge of a blurred element"), 280, 130, FColor(117, 117, 117), 8);
+	// The shadow must not resize its element, though both together are larger than the screen.
+	Screenshot.Expect(TEXT("Bar as wide as the screen"), 0, 190, FColor(0, 255, 0));
+	Screenshot.Expect(TEXT("Shadow of the bar"), 200, 189, FColor(138, 138, 138), 10);
 	return true;
 }
 

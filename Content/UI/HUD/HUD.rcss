@@ -1,5 +1,24 @@
-body { color: white; pointer-events: none; }
-#panel { pointer-events: auto; width: 300dp; margin: 24dp; padding: 16dp; background-color: #141a26; }
-#bar { height: 12dp; background-color: #333; }
-#fill { height: 12dp; background-color: #5fd4a4; }
-button { padding: 8dp 16dp; background-color: #2f6fed; }
+body { font-size: 20dp; color: #f2f4f8; pointer-events: none; } /* Let the game receive all clicks. */
+#app { width: 100%; height: 100%; }
+.panel { position: absolute; padding: 12dp 16dp; background-color: #0c1018b0; border-radius: 8dp; }
+.label { font-size: 17dp; color: #a9b4c8; }
+
+#objective { top: 32dp; left: 32dp; max-width: 400dp; }
+
+#crosshair { position: absolute; top: 50%; left: 50%; width: 6dp; height: 6dp; margin: -3dp 0 0 -3dp; border-radius: 3dp; background-color: #ffffffc0; }
+
+#vitals { bottom: 32dp; left: 32dp; width: 340dp; }
+.row { display: flex; justify-content: space-between; align-items: center; }
+.track { height: 8dp; margin: 4dp 0 10dp 0; border-radius: 4dp; background-color: #ffffff26; }
+.fill { height: 8dp; border-radius: 4dp; transition: width 0.2s; }
+#health .fill { background-color: #e5484d; }
+#stamina .fill { background-color: #46c08a; }
+#stamina .track { margin-bottom: 2dp; }
+
+#items { position: absolute; bottom: 32dp; left: 0; width: 100%; display: flex; justify-content: center; gap: 8dp; }
+.slot { box-sizing: border-box; width: 96dp; height: 96dp; padding: 8dp; border: 2dp #ffffff20; border-radius: 8dp; background-color: #0c1018b0; font-size: 17dp; }
+.slot.selected { border-color: #ffffff; }
+.slot .name { height: 25dp; overflow: hidden; white-space: nowrap; }
+
+#ammo { bottom: 32dp; right: 32dp; text-align: right; }
+#ammo .loaded { margin-right: 8dp; font-size: 40dp; font-weight: bold; }

@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["UI", "Plugins/NativeWebUI/React"]
+  "include": ["Content", "Plugins/NativeWebUI/React"]
 }

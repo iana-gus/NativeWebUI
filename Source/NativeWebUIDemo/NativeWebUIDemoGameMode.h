@@ -2,36 +2,18 @@
 
 #pragma once
 
-#include "Blueprint/UserWidget.h"
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "NativeWebUIPauseMenu.h"
 
 #include "NativeWebUIDemoGameMode.generated.h"
 
-class UNativeWebUIWidget;
-
-/** Shows Content/UI/Demo.rml. Its buttons are React components in UI/Demo.tsx. */
-UCLASS()
-class UNativeWebUIDemoScreen : public UUserWidget
-{
-	GENERATED_BODY()
-
-protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
-
-private:
-	UFUNCTION()
-	void HandleUIEvent(const FString& EventName);
-
-	UPROPERTY()
-	TObjectPtr<UNativeWebUIWidget> Document;
-};
-
+/** Parent of BP_WebGameMode, whose HUD class shows Content/UI/HUD/WBP_HUD. Adds the pause menu. */
 UCLASS()
 class ANativeWebUIDemoGameMode : public AGameModeBase
 {
 	GENERATED_BODY()
 
-protected:
-	virtual void BeginPlay() override;
+public:
+	ANativeWebUIDemoGameMode() { PlayerControllerClass = ANativeWebUIDemoPlayerController::StaticClass(); }
 };

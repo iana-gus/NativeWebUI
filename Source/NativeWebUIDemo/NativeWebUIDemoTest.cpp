@@ -4,11 +4,15 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Dom/JsonValue.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Framework/Application/SlateApplication.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
@@ -17,30 +21,22 @@
 
 namespace
 {
-	TSharedPtr<SNativeWebUI> FindDocument()
+	UNativeWebUIWidget* FindWidget(const TCHAR* Document)
 	{
-		for (const UNativeWebUIWidget* Widget : TObjectRange<UNativeWebUIWidget>())
+		for (UNativeWebUIWidget* Widget : TObjectRange<UNativeWebUIWidget>())
 		{
-			if (const TSharedPtr<SWidget> Slate = Widget->GetCachedWidget())
+			if (Widget->GetCachedWidget() && Widget->DocumentPath.EndsWith(Document))
 			{
-				return StaticCastSharedPtr<SNativeWebUI>(Slate);
+				return Widget;
 			}
 		}
 		return nullptr;
 	}
 
-	void Click(const SNativeWebUI& Document, const TCHAR* ElementId, int32 Times)
+	FString GetMarkup(const TCHAR* ElementId)
 	{
-		const FGeometry& Geometry = Document.GetTickSpaceGeometry();
-		const FVector2f Center = Document.GetElementBounds(ElementId)->GetCenter() / Geometry.Scale;
-		const FVector2D Position(Geometry.LocalToAbsolute(Center));
-		FSlateApplication& Slate = FSlateApplication::Get();
-		for (int32 Index = 0; Index < Times; ++Index)
-		{
-			const TSet<FKey> Pressed = { EKeys::LeftMouseButton };
-			Slate.ProcessMouseButtonDownEvent(nullptr, FPointerEvent(0, Position, Position, Pressed, EKeys::LeftMouseButton, 0, FModifierKeysState()));
-			Slate.ProcessMouseButtonUpEvent(FPointerEvent(0, Position, Position, TSet<FKey>(), EKeys::LeftMouseButton, 0, FModifierKeysState()));
-		}
+		const UNativeWebUIWidget* Widget = FindWidget(TEXT("HUD.rml"));
+		return Widget ? StaticCastSharedPtr<SNativeWebUI>(Widget->GetCachedWidget())->GetElementMarkup(ElementId) : FString();
 	}
 
 	void SaveScreenshot(const TCHAR* Name)
@@ -59,29 +55,143 @@ namespace
 	}
 }
 
-/** Clicks the demo's buttons through Slate. Run with -game, since it needs the demo screen in a game viewport. */
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIDemoTest, "NativeWebUIDemo.CountClicks",
+/** Changes the values shown by the HUD. Run with -game, since it needs the HUD in a game viewport. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIDemoTest, "NativeWebUIDemo.HUD",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FNativeWebUIDemoTest::RunTest(const FString&)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this] {
-		const TSharedPtr<SNativeWebUI> Document = FindDocument();
-		if (!TestTrue(TEXT("Demo document is on screen"), Document.IsValid() && Document->GetElementBounds(TEXT("increment")).IsSet()))
+		UNativeWebUIWidget* Widget = FindWidget(TEXT("HUD.rml"));
+		if (!TestNotNull(TEXT("HUD is on screen"), Widget))
 		{
 			return;
 		}
-		SaveScreenshot(TEXT("DemoBefore.png"));
-
-		Click(*Document, TEXT("increment"), 3);
-		Click(*Document, TEXT("damage"), 4);
+		SaveScreenshot(TEXT("HUDBefore.png"));
+		Widget->SetValue(TEXT("health"), MakeShared<FJsonValueNumber>(35));
+		Widget->SetValue(TEXT("objective"), MakeShared<FJsonValueString>(TEXT("Reach the tower")));
 	}, 3.0f));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this] {
-		const TSharedPtr<SNativeWebUI> Document = FindDocument();
-		TestEqual(TEXT("Counter text"), Document ? Document->GetElementMarkup(TEXT("count")) : FString(), FString(TEXT("3")));
-		TestEqual(TEXT("Game code reduced the health"), Document ? Document->GetElementMarkup(TEXT("health")) : FString(), FString(TEXT("46")));
-		TestEqual(TEXT("React saw the new health"), Document ? Document->GetElementMarkup(TEXT("warning")) : FString(), FString(TEXT("Low health: 46")));
-		SaveScreenshot(TEXT("DemoAfter.png"));
+		TestTrue(TEXT("Health"), GetMarkup(TEXT("health")).Contains(TEXT("35")));
+		TestTrue(TEXT("Objective"), GetMarkup(TEXT("objective")).Contains(TEXT("Reach the tower")));
+		SaveScreenshot(TEXT("HUDAfter.png"));
 	}, 1.0f));
+	return true;
+}
+
+/** Uses the pause menu with the keyboard, a gamepad and the mouse. Run with -game. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIPauseMenuTest, "NativeWebUIDemo.PauseMenu",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIPauseMenuTest::RunTest(const FString&)
+{
+	static const TCHAR* Menu = TEXT("PauseMenu.rml");
+	const auto Step = [](TFunction<void()> Function) {
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand(MoveTemp(Function), 0.3f));
+	};
+	const auto Press = [Step](const FKey& Key) {
+		Step([Key] {
+			const FKeyEvent Event(Key, FModifierKeysState(), 0, false, 0, 0);
+			FSlateApplication::Get().ProcessKeyDownEvent(Event);
+			FSlateApplication::Get().ProcessKeyUpEvent(Event);
+		});
+	};
+	const auto Type = [Step](const FString& Text) {
+		Step([Text] {
+			for (const TCHAR Character : Text)
+			{
+				FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(Character, FModifierKeysState(), 0, false));
+			}
+		});
+	};
+	const auto Click = [Step](const TCHAR* ElementId) {
+		Step([ElementId] {
+			const UNativeWebUIWidget* Widget = FindWidget(Menu);
+			const TSharedPtr<SNativeWebUI> Slate = Widget ? StaticCastSharedPtr<SNativeWebUI>(Widget->GetCachedWidget()) : nullptr;
+			if (const TOptional<FBox2f> Bounds = Slate ? Slate->GetElementBounds(ElementId) : TOptional<FBox2f>())
+			{
+				const FGeometry& Geometry = Slate->GetTickSpaceGeometry();
+				const FVector2D Position(Geometry.LocalToAbsolute(Bounds->GetCenter() / Geometry.Scale));
+				FSlateApplication::Get().ProcessMouseButtonDownEvent(nullptr, FPointerEvent(0, Position, Position, { EKeys::LeftMouseButton }, EKeys::LeftMouseButton, 0, FModifierKeysState()));
+				FSlateApplication::Get().ProcessMouseButtonUpEvent(FPointerEvent(0, Position, Position, TSet<FKey>(), EKeys::LeftMouseButton, 0, FModifierKeysState()));
+			}
+		});
+	};
+	const auto CheckOpen = [this, Step](const TCHAR* What, bool bExpected) {
+		Step([this, What, bExpected] {
+			const APlayerController* Player = GEngine->GameViewport->GetWorld()->GetFirstPlayerController();
+			TestEqual(What, FindWidget(Menu) != nullptr, bExpected);
+			TestEqual(FString(What) + TEXT(": paused"), Player->IsPaused(), bExpected);
+			TestEqual(FString(What) + TEXT(": mouse cursor"), Player->ShouldShowMouseCursor(), bExpected);
+		});
+	};
+	const auto CheckPage = [this, Step](const TCHAR* What, const TCHAR* ElementId) {
+		Step([this, What, ElementId] {
+			const UNativeWebUIWidget* Widget = FindWidget(Menu);
+			TestTrue(What, Widget && StaticCastSharedPtr<SNativeWebUI>(Widget->GetCachedWidget())->GetElementBounds(ElementId).IsSet());
+		});
+	};
+	const auto CheckValue = [this, Step](const TCHAR* Name, const TCHAR* Expected) {
+		Step([this, Name, Expected] {
+			const UNativeWebUIWidget* Widget = FindWidget(Menu);
+			const TSharedPtr<FJsonValue> Value = Widget ? Widget->GetValue(Name) : nullptr;
+			TestEqual(Name, Value ? Value->AsString() : FString(), FString(Expected));
+		});
+	};
+
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([] { UGameplayStatics::SetSubtitlesEnabled(true); }, 2.0f));
+	Press(EKeys::P);
+	CheckOpen(TEXT("Opened with the keyboard"), true);
+	Step([] { SaveScreenshot(TEXT("PauseMenu.png")); });
+
+	// Gamepad: down to Settings, lower the volume twice, then turn off subtitles.
+	Press(EKeys::Gamepad_DPad_Down);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	CheckPage(TEXT("Settings opened with a gamepad"), TEXT("volume"));
+	Press(EKeys::Gamepad_LeftStick_Left);
+	Press(EKeys::Gamepad_LeftStick_Left);
+	CheckValue(TEXT("volume"), TEXT("90"));
+	Press(EKeys::Gamepad_DPad_Down);
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	CheckValue(TEXT("subtitles"), TEXT("false"));
+	Step([this] { TestFalse(TEXT("Subtitles in the game"), UGameplayStatics::AreSubtitlesEnabled()); });
+
+	// Keyboard: type a name, then correct its start.
+	Press(EKeys::Down);
+	Type(TEXT("nna"));
+	Press(EKeys::Home);
+	Type(TEXT("Jo"));
+	CheckValue(TEXT("playerName"), TEXT("Jonna"));
+	Press(EKeys::BackSpace);
+	CheckValue(TEXT("playerName"), TEXT("Jnna"));
+	Step([this] {
+		TestEqual(TEXT("Name in the game"), GEngine->GameViewport->GetWorld()->GetFirstPlayerController()->PlayerState->GetPlayerName(), FString(TEXT("Jnna")));
+		SaveScreenshot(TEXT("PauseMenuSettings.png"));
+	});
+	Type(FString::ChrN(30, TEXT('x')));
+	CheckValue(TEXT("playerName"), TEXT("Jxxxxxxxxxxxxxxxxnna"));
+	Press(EKeys::Escape);
+	CheckPage(TEXT("Escape goes back from a text field"), TEXT("resume"));
+	Press(EKeys::Gamepad_FaceButton_Right);
+	CheckOpen(TEXT("Closed with a gamepad"), false);
+
+	// Mouse, and settings that are still there.
+	Press(EKeys::Gamepad_Special_Right);
+	CheckOpen(TEXT("Opened with a gamepad"), true);
+	Click(TEXT("settings"));
+	Click(TEXT("subtitles"));
+	CheckValue(TEXT("subtitles"), TEXT("true"));
+	CheckValue(TEXT("volume"), TEXT("90"));
+	Click(TEXT("volume"));
+	CheckValue(TEXT("volume"), TEXT("50"));
+	Click(TEXT("back"));
+	Press(EKeys::Up);
+	Press(EKeys::Up);
+	CheckOpen(TEXT("Arrow keys stay in the menu"), true);
+	Click(TEXT("resume"));
+	CheckOpen(TEXT("Closed with the mouse"), false);
+	Press(EKeys::P);
+	CheckOpen(TEXT("Keys reach the game again"), true);
+	Press(EKeys::Gamepad_Special_Right);
+	CheckOpen(TEXT("Closed with the menu button"), false);
 	return true;
 }
 

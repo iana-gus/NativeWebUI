@@ -3,7 +3,7 @@
 	"Version": 1,
 	"VersionName": "0.1.0",
 	"FriendlyName": "Native Web UI",
-	"Description": "Build Unreal interfaces with web-style markup and stylesheets, rendered natively by Slate.",
+	"Description": "Build Unreal interfaces with web-style markup and stylesheets, rendered natively.",
 	"Category": "UI",
 	"CreatedBy": "NativeWebUI contributors",
 	"EngineVersion": "5.8.0",
@@ -19,6 +19,11 @@
 			"Name": "QuickJSLibrary",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "NativeWebUIRendering",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
 		},
 		{
 			"Name": "NativeWebUI",

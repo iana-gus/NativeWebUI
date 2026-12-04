@@ -3,60 +3,58 @@
 #include "NativeWebUIRenderer.h"
 
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
-#include "Layout/Clipping.h"
 #include "Layout/Geometry.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIMesh.h"
 #include "NativeWebUIRuntime.h"
+#include "RenderGraphBuilder.h"
 #include "Rendering/DrawElements.h"
+#include "RenderingThread.h"
 #include "Styling/SlateBrush.h"
+#include "TextureResource.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace
 {
-	/** RmlUi supplies premultiplied sRGB, while Slate blends straight alpha. */
-	FColor Unpremultiply(uint8 R, uint8 G, uint8 B, uint8 A)
-	{
-		if (A == 0 || A == 255)
-		{
-			return FColor(R, G, B, A);
-		}
-		const auto Divide = [A](uint8 Value) { return static_cast<uint8>(FMath::Min(255, (Value * 255 + A / 2) / A)); };
-		return FColor(Divide(R), Divide(G), Divide(B), A);
-	}
-
-	uint8 Multiply(uint8 A, uint8 B)
-	{
-		return static_cast<uint8>((A * B + 127) / 255);
-	}
+	/** The largest texture for an element with a box shadow, in pixels per side. Larger elements are distorted. */
+	constexpr int32 MaxShadowSize = 4096;
 }
 
 struct FNativeWebUIRenderer::FTexture
 {
-	explicit FTexture(UTexture2D* InTexture)
-		: Texture(InTexture)
-	{
-		Brush.SetResourceObject(InTexture);
-		Brush.ImageSize = FVector2f(InTexture->GetSizeX(), InTexture->GetSizeY());
-	}
-
-	static UTexture2D* Create(TConstArrayView64<uint8> Bgra, int32 Width, int32 Height, TextureAddress Address)
+	/** Creates a texture from premultiplied sRGB. */
+	static UTexture2D* Create(TConstArrayView64<uint8> Bgra, int32 Width, int32 Height)
 	{
 		UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8, NAME_None, Bgra);
 		if (Texture)
 		{
-			Texture->SRGB = true;
+			Texture->SRGB = false;
 			Texture->NeverStream = true;
-			Texture->AddressX = Address;
-			Texture->AddressY = Address;
 			Texture->UpdateResource();
 		}
 		return Texture;
 	}
 
+	/** One of these is set. */
 	TStrongObjectPtr<UTexture2D> Texture;
+	FNativeWebUISavedLayer SavedLayer;
+	bool bIsAsset = false;
+};
+
+struct FNativeWebUIRenderer::FTarget
+{
+	FTarget()
+		: Texture(NewObject<UTextureRenderTarget2D>())
+	{
+		Texture->RenderTargetFormat = RTF_RGBA8_SRGB;
+		Texture->ClearColor = FLinearColor::Transparent;
+		Brush.SetResourceObject(Texture.Get());
+	}
+
+	TStrongObjectPtr<UTextureRenderTarget2D> Texture;
 	FSlateBrush Brush;
 };
 
@@ -64,102 +62,144 @@ FNativeWebUIRenderer::FNativeWebUIRenderer() = default;
 FNativeWebUIRenderer::~FNativeWebUIRenderer() = default;
 
 int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geometry, FSlateWindowElementList& OutElements, int32 LayerId,
-	const FLinearColor& InTint, ESlateDrawEffect DrawEffects)
+	const FLinearColor& Tint, ESlateDrawEffect DrawEffects)
 {
-	if (!White)
+	const FIntPoint Size(Context.GetDimensions().x, Context.GetDimensions().y);
+	TUniquePtr<FTarget>& Target = Targets.FindOrAdd(&Context);
+	if (!Target)
 	{
-		const uint8 Pixel[] = { 255, 255, 255, 255 };
-		White = MakeUnique<FTexture>(FTexture::Create(TConstArrayView64<uint8>(Pixel, 4), 1, 1, TA_Clamp));
+		Target = MakeUnique<FTarget>();
 	}
+	Target->Texture->ResizeTarget(Size.X, Size.Y);
+
+	PaintedContext = &Context;
+	Context.Render();
+	Flush();
+	PaintedContext = nullptr;
+
+	ENQUEUE_RENDER_COMMAND(NativeWebUIPaint)(
+		[Size, Target = Target->Texture->GameThread_GetRenderTargetResource(), Commands = MoveTemp(Commands), Vertices = MoveTemp(Vertices),
+			Indices = MoveTemp(Indices)](FRHICommandListImmediate& RHICmdList) mutable
+		{
+			FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("NativeWebUI"));
+			FNativeWebUICanvas Canvas(GraphBuilder, Size, Vertices, Indices);
+			for (FCommand& Command : Commands)
+			{
+				Command(Canvas);
+			}
+			Canvas.Finish(Target->GetRenderTargetTexture());
+			GraphBuilder.Execute();
+		});
+	Commands.Reset();
+	Vertices.Reset();
+	Indices.Reset();
+	Batch = FNativeWebUIDraw();
+	BatchTexture = nullptr;
 
 	// RmlUi lays out in physical pixels. Snap the origin to a pixel so text stays sharp.
 	const FSlateRenderTransform& LocalToWindow = Geometry.GetAccumulatedRenderTransform();
 	const FVector2f Origin(LocalToWindow.GetTranslation());
-	PixelToWindow = Concatenate(FSlateRenderTransform(1.0f / Geometry.Scale),
+	const FSlateRenderTransform PixelToWindow = Concatenate(FSlateRenderTransform(1.0f / Geometry.Scale),
 		FSlateRenderTransform(LocalToWindow.GetMatrix(), FVector2f(FMath::RoundToFloat(Origin.X), FMath::RoundToFloat(Origin.Y))));
+	TArray<FSlateVertex> Corners;
+	for (const FVector2f Corner : { FVector2f(0, 0), FVector2f(1, 0), FVector2f(1, 1), FVector2f(0, 1) })
+	{
+		Corners.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(PixelToWindow, Corner * FVector2f(Size), Corner, Tint.ToFColorSRGB()));
+	}
+	FSlateDrawElement::MakeCustomVerts(
+		OutElements, LayerId + 1, Target->Brush.GetRenderingResource(), Corners, { 0, 1, 2, 0, 2, 3 }, nullptr, 0, 0, DrawEffects);
+	return LayerId + 1;
+}
 
-	Elements = &OutElements;
-	Layer = LayerId;
-	Tint = InTint.ToFColorSRGB();
-	Effects = DrawEffects;
-	bScissor = false;
-	ElementTransform.Reset();
+void FNativeWebUIRenderer::Release(const Rml::Context& Context)
+{
+	Targets.Remove(&Context);
+}
 
-	Context.Render();
-	Flush();
+FIntRect FNativeWebUIRenderer::GetRegion() const
+{
+	return Scissor.Get(FIntRect(0, 0, MAX_int32, MAX_int32));
+}
 
-	Elements = nullptr;
-	return Layer;
+FNativeWebUIDraw FNativeWebUIRenderer::TakeBatch()
+{
+	FNativeWebUIDraw Draw = Batch;
+	Draw.NumIndices = Indices.Num() - Batch.FirstIndex;
+	Batch.FirstIndex = Indices.Num();
+	return Draw;
 }
 
 void FNativeWebUIRenderer::Flush()
 {
-	if (BatchIndices.IsEmpty() || !Elements)
+	if (Indices.Num() == Batch.FirstIndex)
 	{
 		return;
 	}
-
-	if (bScissor)
+	Batch.Region = GetRegion();
+	const FNativeWebUIDraw Draw = TakeBatch();
+	if (Draw.bClip && bInverseClip)
 	{
-		const auto ToWindow = [this](float X, float Y) { return PixelToWindow.TransformPoint(FVector2f(X, Y)); };
-		Elements->PushClip(FSlateClippingZone(ToWindow(Scissor.Left, Scissor.Top), ToWindow(Scissor.Right, Scissor.Top),
-			ToWindow(Scissor.Left, Scissor.Bottom), ToWindow(Scissor.Right, Scissor.Bottom)));
+		InverseClipped = FInverseClipped{ Commands.Num(), Draw };
 	}
-
-	FSlateDrawElement::MakeCustomVerts(
-		*Elements, ++Layer, BatchTexture->Brush.GetRenderingResource(), BatchVertices, BatchIndices, nullptr, 0, 0, Effects);
-
-	if (bScissor)
-	{
-		Elements->PopClip();
-	}
-	BatchVertices.Reset();
-	BatchIndices.Reset();
+	Commands.Add([Draw](FNativeWebUICanvas& Canvas) { Canvas.Draw(Draw); });
 }
 
-Rml::CompiledGeometryHandle FNativeWebUIRenderer::CompileGeometry(Rml::Span<const Rml::Vertex> Vertices, Rml::Span<const int> Indices)
+Rml::CompiledGeometryHandle FNativeWebUIRenderer::CompileGeometry(Rml::Span<const Rml::Vertex> InVertices, Rml::Span<const int> InIndices)
 {
 	FNativeWebUIMesh* Mesh = new FNativeWebUIMesh();
-	Mesh->Vertices.Reserve(Vertices.size());
-	for (const Rml::Vertex& Vertex : Vertices)
+	Mesh->Vertices.Reserve(InVertices.size());
+	for (const Rml::Vertex& Vertex : InVertices)
 	{
 		Mesh->Vertices.Add({ FVector2f(Vertex.position.x, Vertex.position.y), FVector2f(Vertex.tex_coord.x, Vertex.tex_coord.y),
-			Unpremultiply(Vertex.colour.red, Vertex.colour.green, Vertex.colour.blue, Vertex.colour.alpha) });
+			FColor(Vertex.colour.red, Vertex.colour.green, Vertex.colour.blue, Vertex.colour.alpha) });
+		const FVector2f Outside = (Mesh->Vertices.Last().TexCoord - 0.5f).GetAbs();
+		Mesh->bTiled |= Outside.GetMax() > 0.501f;
 	}
-	Mesh->Indices.Append(Indices.data(), Indices.size());
+	Mesh->Indices.Append(InIndices.data(), InIndices.size());
 	Mesh->SmoothOutlines();
 	return reinterpret_cast<Rml::CompiledGeometryHandle>(Mesh);
 }
 
-void FNativeWebUIRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, Rml::TextureHandle TextureHandle)
+void FNativeWebUIRenderer::AddMesh(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, bool bClipShape)
 {
 	const FNativeWebUIMesh& Mesh = *reinterpret_cast<const FNativeWebUIMesh*>(Handle);
-	const FTexture* Texture = TextureHandle ? reinterpret_cast<const FTexture*>(TextureHandle) : White.Get();
-	if (Texture != BatchTexture)
+	const uint32 FirstVertex = Vertices.Num();
+	for (FNativeWebUIVertex Vertex : Mesh.Vertices)
 	{
-		Flush();
-		BatchTexture = Texture;
-	}
-
-	const SlateIndex FirstVertex = static_cast<SlateIndex>(BatchVertices.Num());
-	for (const FNativeWebUIMesh::FVertex& Vertex : Mesh.Vertices)
-	{
-		FVector2f Position = Vertex.Position + FVector2f(Translation.x, Translation.y);
+		Vertex.Position += FVector2f(Translation.x, Translation.y);
 		if (ElementTransform)
 		{
-			const Rml::Vector4f Transformed = *ElementTransform * Rml::Vector4f(Position.X, Position.Y, 0.0f, 1.0f);
-			Position = FVector2f(Transformed.x, Transformed.y) / Transformed.w;
+			const Rml::Vector4f Transformed = *ElementTransform * Rml::Vector4f(Vertex.Position.X, Vertex.Position.Y, 0.0f, 1.0f);
+			Vertex.Position = FVector2f(Transformed.x, Transformed.y) / Transformed.w;
 		}
-
-		const FColor Color(Multiply(Vertex.Color.R, Tint.R), Multiply(Vertex.Color.G, Tint.G), Multiply(Vertex.Color.B, Tint.B),
-			Multiply(Vertex.Color.A, Tint.A));
-		BatchVertices.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(
-			PixelToWindow, Position, Vertex.TexCoord, Color));
+		if (bClipShape && Vertex.Color.A > 0)
+		{
+			Vertex.Color = FColor::White;
+		}
+		Vertices.Add(Vertex);
 	}
 	for (const int32 Index : Mesh.Indices)
 	{
-		BatchIndices.Add(FirstVertex + static_cast<SlateIndex>(Index));
+		Indices.Add(FirstVertex + Index);
 	}
+}
+
+void FNativeWebUIRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, Rml::TextureHandle TextureHandle)
+{
+	const FTexture* Texture = reinterpret_cast<const FTexture*>(TextureHandle);
+	const bool bTiled = reinterpret_cast<const FNativeWebUIMesh*>(Handle)->bTiled;
+	if (Texture != BatchTexture || bTiled != Batch.bTiled || Batch.Gradient)
+	{
+		Flush();
+		BatchTexture = Texture;
+		Batch.Texture = Texture && Texture->Texture ? Texture->Texture->GetResource() : nullptr;
+		Batch.SavedLayer = Texture ? Texture->SavedLayer : nullptr;
+		Batch.bLinearTexture = Texture && Texture->bIsAsset;
+		Batch.bPixelated = Batch.Texture && Texture->Texture->Filter == TF_Nearest;
+		Batch.bTiled = bTiled;
+		Batch.Gradient.Reset();
+	}
+	AddMesh(Handle, Translation, false);
 }
 
 void FNativeWebUIRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle Handle)
@@ -173,7 +213,8 @@ Rml::TextureHandle FNativeWebUIRenderer::LoadTexture(Rml::Vector2i& OutSize, con
 	UTexture2D* Texture = nullptr;
 
 	FImage Image;
-	if (FPaths::GetExtension(Path).IsEmpty())
+	const bool bIsAsset = FPaths::GetExtension(Path).IsEmpty();
+	if (bIsAsset)
 	{
 		// "/Game/UI/T_Icon" refers to an imported texture asset.
 		Texture = LoadObject<UTexture2D>(nullptr, *Path);
@@ -181,7 +222,12 @@ Rml::TextureHandle FNativeWebUIRenderer::LoadTexture(Rml::Vector2i& OutSize, con
 	else if (FImageUtils::LoadImage(*FNativeWebUIRuntime::ResolvePath(Path), Image))
 	{
 		Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
-		Texture = FTexture::Create(Image.RawData, Image.SizeX, Image.SizeY, TA_Wrap);
+		for (FColor& Pixel : Image.AsBGRA8())
+		{
+			const auto Premultiply = [&Pixel](uint8 Value) { return static_cast<uint8>((Value * Pixel.A + 127) / 255); };
+			Pixel = FColor(Premultiply(Pixel.R), Premultiply(Pixel.G), Premultiply(Pixel.B), Pixel.A);
+		}
+		Texture = FTexture::Create(Image.RawData, Image.SizeX, Image.SizeY);
 	}
 
 	if (!Texture)
@@ -189,7 +235,7 @@ Rml::TextureHandle FNativeWebUIRenderer::LoadTexture(Rml::Vector2i& OutSize, con
 		return 0;
 	}
 	OutSize = Rml::Vector2i(Texture->GetSizeX(), Texture->GetSizeY());
-	return reinterpret_cast<Rml::TextureHandle>(new FTexture(Texture));
+	return reinterpret_cast<Rml::TextureHandle>(new FTexture{ TStrongObjectPtr<UTexture2D>(Texture), nullptr, bIsAsset });
 }
 
 Rml::TextureHandle FNativeWebUIRenderer::GenerateTexture(Rml::Span<const Rml::byte> Source, Rml::Vector2i Size)
@@ -198,40 +244,52 @@ Rml::TextureHandle FNativeWebUIRenderer::GenerateTexture(Rml::Span<const Rml::by
 	Bgra.SetNumUninitialized(Source.size());
 	for (size_t Offset = 0; Offset < Source.size(); Offset += 4)
 	{
-		const FColor Color = Unpremultiply(Source[Offset], Source[Offset + 1], Source[Offset + 2], Source[Offset + 3]);
-		Bgra[Offset] = Color.B;
-		Bgra[Offset + 1] = Color.G;
-		Bgra[Offset + 2] = Color.R;
-		Bgra[Offset + 3] = Color.A;
+		Bgra[Offset] = Source[Offset + 2];
+		Bgra[Offset + 1] = Source[Offset + 1];
+		Bgra[Offset + 2] = Source[Offset];
+		Bgra[Offset + 3] = Source[Offset + 3];
 	}
-	UTexture2D* Texture = FTexture::Create(Bgra, Size.x, Size.y, TA_Clamp);
-	return Texture ? reinterpret_cast<Rml::TextureHandle>(new FTexture(Texture)) : 0;
+	UTexture2D* Texture = FTexture::Create(Bgra, Size.x, Size.y);
+	return Texture ? reinterpret_cast<Rml::TextureHandle>(new FTexture{ TStrongObjectPtr<UTexture2D>(Texture) }) : 0;
 }
 
 void FNativeWebUIRenderer::ReleaseTexture(Rml::TextureHandle Handle)
 {
-	const FTexture* Texture = reinterpret_cast<const FTexture*>(Handle);
+	FTexture* Texture = reinterpret_cast<FTexture*>(Handle);
 	if (Texture == BatchTexture)
 	{
 		Flush();
 		BatchTexture = nullptr;
+		Batch = FNativeWebUIDraw{ .FirstIndex = Batch.FirstIndex, .bClip = Batch.bClip };
+	}
+	if (Texture->SavedLayer)
+	{
+		// The render thread owns the pool that the layer returns to.
+		ENQUEUE_RENDER_COMMAND(NativeWebUIReleaseLayer)([Layer = MoveTemp(Texture->SavedLayer)](FRHICommandListImmediate&) mutable { Layer.Reset(); });
 	}
 	delete Texture;
 }
 
 void FNativeWebUIRenderer::EnableScissorRegion(bool bEnable)
 {
-	if (bEnable != bScissor)
+	if (bEnable != Scissor.IsSet())
 	{
 		Flush();
-		bScissor = bEnable;
+		Scissor = bEnable ? FIntRect() : TOptional<FIntRect>();
+	}
+	if (bEnable && PaintedContext)
+	{
+		// RmlUi is about to limit the region to the viewport. That would squash the shadows of elements as wide as the screen, because
+		// the region also sets the size of the texture that holds an element and its shadows.
+		const Rml::Vector2i Size = PaintedContext->GetDimensions();
+		PaintedContext->GetRenderManager().SetViewport({ FMath::Max(Size.x, MaxShadowSize), FMath::Max(Size.y, MaxShadowSize) });
 	}
 }
 
 void FNativeWebUIRenderer::SetScissorRegion(Rml::Rectanglei Region)
 {
-	const FSlateRect NewScissor(Region.Left(), Region.Top(), Region.Right(), Region.Bottom());
-	if (NewScissor != Scissor)
+	const FIntRect NewScissor(Region.Left(), Region.Top(), Region.Right(), Region.Bottom());
+	if (!Scissor || NewScissor != *Scissor)
 	{
 		Flush();
 		Scissor = NewScissor;
@@ -241,4 +299,169 @@ void FNativeWebUIRenderer::SetScissorRegion(Rml::Rectanglei Region)
 void FNativeWebUIRenderer::SetTransform(const Rml::Matrix4f* Transform)
 {
 	ElementTransform = Transform ? TOptional<Rml::Matrix4f>(*Transform) : TOptional<Rml::Matrix4f>();
+}
+
+void FNativeWebUIRenderer::EnableClipMask(bool bEnable)
+{
+	if (bEnable != Batch.bClip)
+	{
+		Flush();
+		Batch.bClip = bEnable;
+	}
+}
+
+void FNativeWebUIRenderer::RenderToClipMask(Rml::ClipMaskOperation Operation, Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation)
+{
+	Flush();
+	AddMesh(Handle, Translation, true);
+	const int32 NumIndices = TakeBatch().NumIndices;
+	const FNativeWebUIDraw Shape{ .FirstIndex = Batch.FirstIndex - NumIndices, .NumIndices = NumIndices,
+		.Region = FIntRect(0, 0, MAX_int32, MAX_int32) };
+	const ENativeWebUIClip Clip = Operation == Rml::ClipMaskOperation::Set ? ENativeWebUIClip::Set
+		: Operation == Rml::ClipMaskOperation::SetInverse ? ENativeWebUIClip::SetInverse : ENativeWebUIClip::Intersect;
+	bInverseClip = Clip == ENativeWebUIClip::SetInverse;
+	Commands.Add([Shape, Clip](FNativeWebUICanvas& Canvas) { Canvas.DrawClip(Shape, Clip); });
+}
+
+Rml::LayerHandle FNativeWebUIRenderer::PushLayer()
+{
+	Flush();
+	InverseClipped.Reset();
+	const Rml::Vector2i ContextSize = PaintedContext->GetDimensions();
+	FIntPoint Size(ContextSize.x, ContextSize.y);
+	Size = Scissor ? Size.ComponentMax(Scissor->Max) : Size;
+	Commands.Add([Size](FNativeWebUICanvas& Canvas) { Canvas.PushLayer(Size); });
+	return ++TopLayer;
+}
+
+void FNativeWebUIRenderer::CompositeLayers(Rml::LayerHandle Source, Rml::LayerHandle Destination, Rml::BlendMode,
+	Rml::Span<const Rml::CompiledFilterHandle> Filters)
+{
+	Flush();
+	float BlurSigma = 0.0f;
+	for (const Rml::CompiledFilterHandle Filter : Filters)
+	{
+		BlurSigma = FMath::Sqrt(FMath::Square(BlurSigma) + FMath::Square(*reinterpret_cast<const float*>(Filter)));
+	}
+
+	FColor Surroundings = FColor::Transparent;
+	if (BlurSigma > 0.0f && InverseClipped)
+	{
+		// RmlUi clips a box shadow before blurring it as well as after, which leaves too little to blur next to the box. A browser
+		// only clips it after blurring.
+		FNativeWebUIDraw Draw = InverseClipped->Draw;
+		if (bInverseClip)
+		{
+			Draw.bClip = false;
+		}
+		else
+		{
+			// For an inset shadow the clip mask is the hole in the shadow, which continues outside the box.
+			Surroundings = Vertices[Indices[Draw.FirstIndex]].Color;
+			const uint32 First = Vertices.Num();
+			Draw.FirstIndex = Indices.Num();
+			Draw.NumIndices = 6;
+			const FBox2f Area(FVector2f(Draw.Region.Min), FVector2f(Draw.Region.Max));
+			for (const FVector2f Corner : { Area.Min, FVector2f(Area.Max.X, Area.Min.Y), Area.Max, FVector2f(Area.Min.X, Area.Max.Y) })
+			{
+				Vertices.Add({ Corner, FVector2f::ZeroVector, Surroundings });
+			}
+			Indices.Append({ First, First + 1, First + 2, First, First + 2, First + 3 });
+			Batch.FirstIndex = Indices.Num();
+		}
+		Commands[InverseClipped->Command] = [Draw](FNativeWebUICanvas& Canvas) { Canvas.Draw(Draw); };
+		InverseClipped.Reset();
+	}
+
+	Commands.Add([Source, Destination, Region = GetRegion(), bClip = Batch.bClip, BlurSigma, Surroundings](FNativeWebUICanvas& Canvas) {
+		Canvas.Blend(Source, Destination, Region, bClip, BlurSigma, Surroundings);
+	});
+}
+
+void FNativeWebUIRenderer::PopLayer()
+{
+	Flush();
+	--TopLayer;
+	Commands.Add([](FNativeWebUICanvas& Canvas) { Canvas.PopLayer(); });
+}
+
+Rml::TextureHandle FNativeWebUIRenderer::SaveLayerAsTexture()
+{
+	Flush();
+	FTexture* Texture = new FTexture{ nullptr, MakeShared<TRefCountPtr<IPooledRenderTarget>>() };
+	Commands.Add([Region = GetRegion(), Destination = Texture->SavedLayer](FNativeWebUICanvas& Canvas) { Canvas.SaveLayer(Region, Destination); });
+	return reinterpret_cast<Rml::TextureHandle>(Texture);
+}
+
+Rml::CompiledFilterHandle FNativeWebUIRenderer::CompileFilter(const Rml::String& Name, const Rml::Dictionary& Parameters)
+{
+	return Name == "blur" ? reinterpret_cast<Rml::CompiledFilterHandle>(new float(Rml::Get(Parameters, "sigma", 1.0f))) : 0;
+}
+
+void FNativeWebUIRenderer::ReleaseFilter(Rml::CompiledFilterHandle Filter)
+{
+	delete reinterpret_cast<float*>(Filter);
+}
+
+Rml::CompiledShaderHandle FNativeWebUIRenderer::CompileShader(const Rml::String& Name, const Rml::Dictionary& Parameters)
+{
+	const auto GetVector = [&Parameters](const char* Key) {
+		const Rml::Vector2f Value = Rml::Get(Parameters, Key, Rml::Vector2f(0.0f));
+		return FVector2f(Value.x, Value.y);
+	};
+	TSharedPtr<FNativeWebUIGradient> Gradient = MakeShared<FNativeWebUIGradient>();
+	if (Name == "linear-gradient")
+	{
+		Gradient->Type = FNativeWebUIGradient::EType::Linear;
+		Gradient->Start = GetVector("p0");
+		Gradient->End = GetVector("p1");
+	}
+	else if (Name == "radial-gradient")
+	{
+		Gradient->Type = FNativeWebUIGradient::EType::Radial;
+		Gradient->Start = GetVector("center");
+		Gradient->End = GetVector("radius");
+	}
+	else if (Name == "conic-gradient")
+	{
+		Gradient->Type = FNativeWebUIGradient::EType::Conic;
+		Gradient->Start = GetVector("center");
+		Gradient->Angle = Rml::Get(Parameters, "angle", 0.0f);
+	}
+	else
+	{
+		return 0;
+	}
+
+	Gradient->bRepeating = Rml::Get(Parameters, "repeating", false);
+	const auto Stops = Parameters.find("color_stop_list");
+	if (Stops == Parameters.end() || Stops->second.GetType() != Rml::Variant::COLORSTOPLIST)
+	{
+		return 0;
+	}
+	for (const Rml::ColorStop& Stop : Stops->second.GetReference<Rml::ColorStopList>())
+	{
+		if (Gradient->Stops.Num() == FNativeWebUIGradient::MaxStops)
+		{
+			UE_LOG(LogNativeWebUI, Warning, TEXT("A gradient has more than %d colours. The rest are ignored."), FNativeWebUIGradient::MaxStops);
+			break;
+		}
+		Gradient->Stops.Emplace(Stop.position.number, FVector4f(Stop.color.red, Stop.color.green, Stop.color.blue, Stop.color.alpha) / 255.0f);
+	}
+	return reinterpret_cast<Rml::CompiledShaderHandle>(new TSharedPtr<const FNativeWebUIGradient>(Gradient));
+}
+
+void FNativeWebUIRenderer::RenderShader(Rml::CompiledShaderHandle Shader, Rml::CompiledGeometryHandle Geometry, Rml::Vector2f Translation,
+	Rml::TextureHandle)
+{
+	Flush();
+	BatchTexture = nullptr;
+	Batch = FNativeWebUIDraw{ .FirstIndex = Batch.FirstIndex, .bClip = Batch.bClip,
+		.Gradient = *reinterpret_cast<const TSharedPtr<const FNativeWebUIGradient>*>(Shader) };
+	AddMesh(Geometry, Translation, false);
+}
+
+void FNativeWebUIRenderer::ReleaseShader(Rml::CompiledShaderHandle Shader)
+{
+	delete reinterpret_cast<TSharedPtr<const FNativeWebUIGradient>*>(Shader);
 }

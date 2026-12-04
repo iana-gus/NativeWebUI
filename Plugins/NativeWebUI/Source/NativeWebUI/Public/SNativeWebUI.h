@@ -54,6 +54,11 @@ public:
 	/** Registers a TrueType or OpenType font for use with the font-family property. */
 	static bool LoadFont(const FString& Path, const FString& Family, bool bBold = false, bool bItalic = false);
 
+#if WITH_EDITOR
+	/** Makes every widget load its document again at its next tick. Values set by the game are kept; scripts start over. */
+	static void ReloadDocuments();
+#endif
+
 	virtual void Tick(const FGeometry& Geometry, const double CurrentTime, const float DeltaTime) override;
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
 		FSlateWindowElementList& OutElements, int32 LayerId, const FWidgetStyle& WidgetStyle, bool bParentEnabled) const override;

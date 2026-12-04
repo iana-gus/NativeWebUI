@@ -6,8 +6,8 @@
     "Plugins/NativeWebUI/React"
   ],
   "scripts": {
-    "build": "tsc && esbuild UI/*.tsx --bundle --minify --target=es2023 --outdir=Content/UI",
-    "watch": "esbuild UI/*.tsx --bundle --target=es2023 --outdir=Content/UI --watch"
+    "build": "tsc && esbuild \"Content/**/*.tsx\" --bundle --minify --target=es2023 --outdir=Content --outbase=Content",
+    "watch": "esbuild \"Content/**/*.tsx\" --bundle --target=es2023 --outdir=Content --outbase=Content --watch"
   },
   "devDependencies": {
     "@types/react": "19.3.3",

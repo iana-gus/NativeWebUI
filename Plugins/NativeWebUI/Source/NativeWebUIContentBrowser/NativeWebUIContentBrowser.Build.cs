@@ -3,7 +3,8 @@
 using UnrealBuildTool;
 
 /// <summary>
-/// Editor only: shows markup and stylesheet files in the Content Browser and creates Widget Blueprints from them.
+/// Editor only: shows markup, stylesheet and React component files in the Content Browser, creates Widget Blueprints from them,
+/// and reloads them when they change.
 /// </summary>
 public class NativeWebUIContentBrowser : ModuleRules
 {
@@ -14,7 +15,7 @@ public class NativeWebUIContentBrowser : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"AssetRegistry", "AssetTools", "BlueprintGraph", "ContentBrowser", "ContentBrowserData", "ContentBrowserFileDataSource", "Core", "CoreUObject",
-			"Engine", "ImageCore", "Json", "NativeWebUI", "Projects", "Slate", "SlateCore", "ToolMenus", "UMG", "UMGEditor", "UnrealEd"
+			"DirectoryWatcher", "Engine", "ImageCore", "Json", "NativeWebUI", "Projects", "Slate", "SlateCore", "ToolMenus", "UMG", "UMGEditor", "UnrealEd"
 		});
 	}
 }

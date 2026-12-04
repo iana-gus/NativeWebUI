@@ -6,6 +6,20 @@ import { createContext, useSyncExternalStore, type ReactNode } from "react";
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, NoEventPriority } from "react-reconciler/constants";
 
+declare global {
+	interface HTMLInputElement {
+		value: string;
+		checked: boolean;
+	}
+}
+
+declare module "react" {
+	interface DOMAttributes<T> {
+		/** The player pressed Escape or the gamepad's right face button. Only the innermost handler is called. */
+		onCancel?: ReactEventHandler<T> | undefined;
+	}
+}
+
 type Props = Record<string, any>;
 
 interface Instance {
@@ -16,6 +30,7 @@ interface Instance {
 
 let updatePriority: number = NoEventPriority;
 let eventPriority: number = DefaultEventPriority;
+let isSettingAttributes = false;
 
 /** Unused, but React's development build rejects null. */
 const hostContext = {};
@@ -23,24 +38,33 @@ const hostContext = {};
 const isEvent = (name: string) => /^on[A-Z]/.test(name);
 const toKebabCase = (name: string) => name.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 
+/** A field's type resets its value, and its limits restrict it. */
+const attributeOrder = (name: string) => name === "type" ? 0 : name === "value" ? 2 : 1;
+
 function setAttributes({ element }: Instance, oldProps: Props, newProps: Props) {
-	for (const name of new Set([...Object.keys(oldProps), ...Object.keys(newProps)])) {
-		const value = newProps[name];
-		if (value === oldProps[name] || name === "children" || isEvent(name)) {
-			continue;
-		}
-		if (name === "style") {
-			const oldStyle: Props = oldProps.style ?? {};
-			const newStyle: Props = value ?? {};
-			for (const property of new Set([...Object.keys(oldStyle), ...Object.keys(newStyle)])) {
-				if (newStyle[property] !== oldStyle[property]) {
-					element.setStyle(toKebabCase(property), newStyle[property] == null ? null : String(newStyle[property]));
-				}
+	const names = [...new Set([...Object.keys(oldProps), ...Object.keys(newProps)])];
+	isSettingAttributes = true;
+	try {
+		for (const name of names.sort((a, b) => attributeOrder(a) - attributeOrder(b))) {
+			const value = newProps[name];
+			if (value === oldProps[name] || name === "children" || name === "autoFocus" || isEvent(name)) {
+				continue;
 			}
-		} else {
-			const isRemoved = value == null || value === false;
-			element.setAttribute(name === "className" ? "class" : name, isRemoved ? null : value === true ? "" : String(value));
+			if (name === "style") {
+				const oldStyle: Props = oldProps.style ?? {};
+				const newStyle: Props = value ?? {};
+				for (const property of new Set([...Object.keys(oldStyle), ...Object.keys(newStyle)])) {
+					if (newStyle[property] !== oldStyle[property]) {
+						element.setStyle(toKebabCase(property), newStyle[property] == null ? null : String(newStyle[property]));
+					}
+				}
+			} else {
+				const isRemoved = value == null || value === false;
+				element.setAttribute(name === "className" ? "class" : name.toLowerCase(), isRemoved ? null : value === true ? "" : String(value));
+			}
 		}
+	} finally {
+		isSettingAttributes = false;
 	}
 }
 
@@ -50,6 +74,13 @@ function addListeners(instance: Instance) {
 		if (isEvent(name) && !instance.listening.has(name)) {
 			instance.listening.add(name);
 			instance.element.addEventListener(name.slice(2).toLowerCase(), event => {
+				// As in a browser, only the player's changes count.
+				if (isSettingAttributes) {
+					return;
+				}
+				if (event.type === "change") {
+					event.target = { value: String(event.value), checked: event.checked };
+				}
 				const previous = eventPriority;
 				eventPriority = DiscreteEventPriority;
 				try {
@@ -79,8 +110,13 @@ const reconciler = Reconciler({
 	},
 	createTextInstance: (text: string) => ui.createText(text),
 	appendInitialChild: (parent: Instance, child: Instance | NativeElement) => insert(parent.element, child),
-	finalizeInitialChildren: (_instance: Instance, _type: string, props: Props) => Object.keys(props).some(isEvent),
-	commitMount: addListeners,
+	finalizeInitialChildren: (_instance: Instance, _type: string, props: Props) => props.autoFocus || Object.keys(props).some(isEvent),
+	commitMount(instance: Instance) {
+		addListeners(instance);
+		if (instance.props.autoFocus) {
+			instance.element.focus();
+		}
+	},
 	commitUpdate(instance: Instance, _type: string, oldProps: Props, newProps: Props) {
 		setAttributes(instance, oldProps, newProps);
 		instance.props = newProps;

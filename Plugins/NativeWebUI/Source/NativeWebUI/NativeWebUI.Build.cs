@@ -9,7 +9,7 @@ public class NativeWebUI : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "Slate", "UMG", "InputCore", "Json" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "ImageCore", "JsonUtilities", "QuickJSLibrary", "RmlUiLibrary" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "ImageCore", "JsonUtilities", "NativeWebUIRendering", "QuickJSLibrary", "RenderCore", "RHI", "RmlUiLibrary" });
 		if (Target.LinkType != TargetLinkType.Monolithic)
 		{
 			PrivateDefinitions.Add("USING_QJS_SHARED");

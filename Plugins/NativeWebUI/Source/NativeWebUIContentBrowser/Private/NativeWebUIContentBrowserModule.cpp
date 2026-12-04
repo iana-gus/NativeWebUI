@@ -15,6 +15,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "NativeWebUILiveReload.h"
 #include "NativeWebUIWidget.h"
 #include "Styling/SlateIconFinder.h"
 #include "Subsystems/AssetEditorSubsystem.h"
@@ -26,8 +27,25 @@
 
 #define LOCTEXT_NAMESPACE "NativeWebUIContentBrowser"
 
+namespace
+{
+	const TCHAR* ComponentTemplate = TEXT(R"(import { render } from "native-web-ui";
+
+// To show this, add <script src="{FileName}.js"/> to a markup file's head and <div id="app"/> to its body.
+function App() {
+	return <p>Hello from React</p>;
+}
+
+render(<App />, "app");
+)");
+
+	const TCHAR* ScriptTemplate = TEXT(R"(// To run this, add <script src="{FileName}.js"/> to a markup file's head.
+console.log("Hello from {FileName}");
+)");
+}
+
 /**
- * Lists .rml and .rcss files next to assets. They stay plain files: double-clicking opens the system's editor for that type,
+ * Lists .rml, .rcss, .tsx and .js files next to assets. They stay plain files: double-clicking opens the system's editor for that type,
  * and nothing is imported.
  */
 class FNativeWebUIContentBrowserModule final : public IModuleInterface
@@ -45,6 +63,7 @@ public:
 	{
 		FCoreDelegates::GetOnPostEngineInit().RemoveAll(this);
 		UToolMenus::UnregisterOwner(this);
+		LiveReload.Reset();
 		DataSource.Reset();
 	}
 
@@ -55,6 +74,7 @@ private:
 		ContentBrowserFileData::FFileActions Type;
 		Type.TypeExtension = Extension;
 		Type.TypeName = FTopLevelAssetPath(TypePath); // Not a real class; the Content Browser only needs a unique name.
+		NewFileLabels.Add(*(TEXT("CreateFile_") + Type.TypeName.GetAssetName().ToString()), Name);
 		Type.TypeDisplayName = Name;
 		Type.TypeShortDescription = Name;
 		Type.TypeFullDescription = Description;
@@ -63,9 +83,55 @@ private:
 		Type.PassesFilter.BindStatic(&ContentBrowserFileData::FDefaultFileActions::ItemPassesFilter, true);
 		Type.GetAttribute.BindStatic(&ContentBrowserFileData::FDefaultFileActions::GetItemAttribute);
 		Type.Create.BindLambda([Template](const FName, const FString& FileName, const FStructOnScope&) {
-			return FFileHelper::SaveStringToFile(Template, *FileName);
+			return FFileHelper::SaveStringToFile(FString(Template).Replace(TEXT("{FileName}"), *FPaths::GetBaseFilename(FileName)), *FileName);
 		});
 		return Type;
+	}
+
+	/** Unreal adds the entries that create files under "Create File", at the bottom of the menu. This moves them to a submenu. */
+	static void MoveNewFileEntries()
+	{
+		const FName SourceSection = "DynamicSection_DataSource_NativeWebUIData";
+		UToolMenu* AddNewMenu = UToolMenus::Get()->ExtendMenu("ContentBrowser.AddNewContextMenu");
+		if (const FToolMenuSection* Section = AddNewMenu->FindSection(SourceSection))
+		{
+			UToolMenus::Get()->RegisterMenu("NativeWebUI.NewFile")->Sections.Add(*Section);
+			UToolMenus::Get()->RegisterMenu("ContentBrowser.AddNewContextMenu.NativeWebUI")
+				->AddDynamicSection("Files", FNewToolMenuDelegate::CreateStatic(&FNativeWebUIContentBrowserModule::AddNewFileEntries));
+			AddNewMenu->RemoveSection(SourceSection);
+			AddNewMenu->AddDynamicSection("NativeWebUINewFile", FNewToolMenuDelegate::CreateStatic(&FNativeWebUIContentBrowserModule::AddNewFileMenu));
+		}
+	}
+
+	/** Copies Unreal's entries, without the "Create" that it puts before each name. */
+	static void AddNewFileEntries(UToolMenu* Menu)
+	{
+		FToolMenuSection& Section = Menu->AddSection("NativeWebUI", NewFileMenuName);
+		const UToolMenu* Source = UToolMenus::Get()->GenerateMenu("NativeWebUI.NewFile", Menu->Context);
+		for (const FToolMenuSection& SourceSection : Source->Sections)
+		{
+			for (FToolMenuEntry Entry : SourceSection.Blocks)
+			{
+				if (const FText* Label = NewFileLabels.Find(Entry.Name))
+				{
+					Entry.Label = *Label;
+				}
+				Section.AddEntry(Entry);
+			}
+		}
+	}
+
+	/** Adds the submenu below the asset categories, by using the name of their section. */
+	static void AddNewFileMenu(UToolMenu* Menu)
+	{
+		const UToolMenu* Files = UToolMenus::Get()->GenerateMenu("ContentBrowser.AddNewContextMenu.NativeWebUI", Menu->Context);
+		// Nothing can be created in some folders, such as those of C++ classes.
+		if (Files->Sections.ContainsByPredicate([](const FToolMenuSection& Section) { return Section.Blocks.Num() > 0; }))
+		{
+			FToolMenuEntry& Entry = Menu->AddSection("ContentBrowserNewAdvancedAsset")
+				.AddSubMenu("NativeWebUI", NewFileMenuName, FText::GetEmpty(), FNewToolMenuChoice());
+			Entry.SubMenuData.Style.StyleName = "ContentBrowser.AddNewMenu";
+		}
 	}
 
 	/** Creates a Widget Blueprint next to a markup file, showing that file, and opens it. */
@@ -124,10 +190,21 @@ private:
 			TEXT("<rml>\n<head>\n\t<link type=\"text/rcss\" href=\"/NativeWebUI/Base.rcss\"/>\n</head>\n<body>\n</body>\n</rml>\n")));
 		Config.RegisterFileActions(MakeFileType(TEXT("rcss"), TEXT("/Script/NativeWebUI.Stylesheet"), LOCTEXT("Stylesheet", "UI Stylesheet"),
 			LOCTEXT("StylesheetDescription", "Styles for Native Web UI screens"), FColor(47, 111, 237), TEXT("")));
+		Config.RegisterFileActions(MakeFileType(TEXT("tsx"), TEXT("/Script/NativeWebUI.Component"), LOCTEXT("Component", "React Component"),
+			LOCTEXT("ComponentDescription", "Interactive parts of a Native Web UI screen. Saving one builds the script with the same name"), FColor(97, 218, 251),
+			ComponentTemplate));
+		Config.RegisterFileActions(MakeFileType(TEXT("js"), TEXT("/Script/NativeWebUI.Script"), LOCTEXT("Script", "UI Script"),
+			LOCTEXT("ScriptDescription", "JavaScript for Native Web UI screens. A script built from a React component is replaced when that is saved"),
+			FColor(247, 223, 30), ScriptTemplate));
 
 		DataSource.Reset(NewObject<UContentBrowserFileDataSource>(GetTransientPackage(), "NativeWebUIData"));
 		DataSource->Initialize(Config);
-		DataSource->AddFileMount("/Game", FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()).LeftChop(1));
+		LiveReload = MakeUnique<FNativeWebUILiveReload>();
+		const auto AddDirectory = [this](FName MountPath, const FString& DiskPath) {
+			DataSource->AddFileMount(MountPath, DiskPath);
+			LiveReload->Watch(DiskPath);
+		};
+		AddDirectory("/Game", FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()).LeftChop(1));
 		for (const TSharedRef<IPlugin>& Plugin : IPluginManager::Get().GetEnabledPluginsWithContent())
 		{
 			if (Plugin->GetLoadedFrom() == EPluginLoadedFrom::Project || Plugin->GetName() == TEXT("NativeWebUI"))
@@ -136,17 +213,21 @@ private:
 				MountPath.RemoveFromEnd(TEXT("/"));
 				FString DiskPath = FPaths::ConvertRelativePathToFull(Plugin->GetContentDir());
 				DiskPath.RemoveFromEnd(TEXT("/"));
-				DataSource->AddFileMount(*MountPath, DiskPath);
+				AddDirectory(*MountPath, DiskPath);
 			}
 		}
 		IContentBrowserDataModule::Get().GetSubsystem()->ActivateDataSource("NativeWebUIData");
 
 		FToolMenuOwnerScoped MenuOwner(this);
+		MoveNewFileEntries();
 		UToolMenus::Get()->ExtendMenu("ContentBrowser.ItemContextMenu.NativeWebUIData")
 			->AddDynamicSection("NativeWebUIDynamic", FNewToolMenuDelegate::CreateStatic(&FNativeWebUIContentBrowserModule::AddMenuEntries));
 	}
 
+	static inline const FText NewFileMenuName = LOCTEXT("NewFileMenu", "Web UI");
+	static inline TMap<FName, FText> NewFileLabels;
 	TStrongObjectPtr<UContentBrowserFileDataSource> DataSource;
+	TUniquePtr<FNativeWebUILiveReload> LiveReload;
 };
 
 IMPLEMENT_MODULE(FNativeWebUIContentBrowserModule, NativeWebUIContentBrowser)

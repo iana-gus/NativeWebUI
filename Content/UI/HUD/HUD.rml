@@ -1,16 +1,10 @@
-
 <rml>
 <head>
 	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
-	<link type="text/rcss" href="Hud.rcss"/>
+	<link type="text/rcss" href="HUD.rcss"/>
+	<script src="HUD.js"/>
 </head>
 <body>
-	<div id="panel">
-		<p>Health: {{health | round}}</p>
-		<div id="bar"><div id="fill" data-style-width="health + '%'"/></div>
-		<p data-for="item : items">{{item.name}} x{{item.count}}</p>
-		<button id="heal">Heal</button>
-		<button id="damage">Damage</button>
-	</div>
+	<div id="app"/>
 </body>
 </rml>

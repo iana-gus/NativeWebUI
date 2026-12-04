@@ -36,6 +36,11 @@ public:
 				: JS_NewString(Js, Value.Get<Rml::String>().c_str()));
 		}
 		JS_SetPropertyStr(Js, Argument, "type", JS_NewString(Js, Event.GetType().c_str()));
+		if (Event.GetType() == "cancel")
+		{
+			// Only the innermost listener goes back, and the key press does not reach the game.
+			Event.StopPropagation();
+		}
 		Script->Call(Callback, 1, &Argument);
 		JS_FreeValue(Js, Argument);
 	}
@@ -303,6 +308,15 @@ void FNativeWebUIScript::AddFunctions()
 		{
 			Script.Removed.push_back(Parent->RemoveChild(Node->Element.get()));
 		}
+		return JS_UNDEFINED;
+	});
+	AddFunction(Element, "focus", 0, [](JSContext* Js, JSValueConst This, int, JSValueConst*) {
+		FNode* Node = Get(Js).GetNode(This);
+		if (!Node)
+		{
+			return JS_EXCEPTION;
+		}
+		Node->Element->Focus(true);
 		return JS_UNDEFINED;
 	});
 	AddFunction(Element, "addEventListener", 2, [](JSContext* Js, JSValueConst This, int, JSValueConst* Args) {

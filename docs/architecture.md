@@ -1,15 +1,16 @@
 # Architecture
 
 ```
-React -> QuickJS -> RmlUi elements, layout and styles -> Slate -> screen
+React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate -> screen
 ```
 
 | Part | Location | Job |
 |---|---|---|
 | `SNativeWebUI` | `Plugins/NativeWebUI/Source/NativeWebUI` | Slate widget: one document, its input and its element API |
 | `UNativeWebUIWidget` | same | UMG and Blueprint wrapper |
-| `FNativeWebUIRenderer` | same, private | Turns RmlUi triangles into Slate custom vertices |
-| `FNativeWebUIMesh` | same, private | Smooths curved outlines, since Slate draws without multisampling |
+| `FNativeWebUIRenderer` | same, private | Records what RmlUi draws and gives Slate the finished texture |
+| `FNativeWebUIMesh` | same, private | Smooths curved outlines, since documents are drawn without multisampling |
+| `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread. Its shaders are in `Plugins/NativeWebUI/Shaders` |
 | `FNativeWebUIData` | same, private | Named values shown by markup, kept as JSON |
 | `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, clipboard, logging |
 | `FNativeWebUIDocument` | same, private | Runs the scripts linked from a document |
@@ -17,7 +18,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> Slate -> screen
 | `native-web-ui` | `Plugins/NativeWebUI/React` | TypeScript package that lets React create and change RmlUi elements |
 | `QuickJSLibrary` | `Plugins/NativeWebUI/Source/QuickJSLibrary` | Unmodified QuickJS-ng source |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source, compiled by Unreal's build tool |
-| `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists markup and stylesheets in the Content Browser, and creates Widget Blueprints from markup |
+| `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists and creates markup, stylesheets, React components and scripts in the Content Browser, reloads them when saved, and creates Widget Blueprints from markup |
 | `NativeWebUIDemo` | `Source/NativeWebUIDemo` | Demo game and its end-to-end test |
 
 ## Decisions
@@ -28,10 +29,12 @@ React -> QuickJS -> RmlUi elements, layout and styles -> Slate -> screen
 - **Gameplay data reaches markup as named JSON values.** One Blueprint node accepts any type, RmlUi's data binding shows it,
   and React reads the same values with `useValue`.
 - **Script events wait for the widget's next tick.** No script is running by then, so a handler can safely close the widget.
-- **Slate custom vertices come first.** They clip, layer and fade like any other widget. Their cost is that geometry is
-  copied every frame, and effects that need render targets are not possible. An RHI renderer can replace
-  `FNativeWebUIRenderer` later.
-- **Colours are converted to straight alpha.** RmlUi outputs premultiplied sRGB; Slate expects straight sRGB.
+- **Each document is drawn to a texture, which Slate shows like any image.** Gradients, shadows and rounded clipping need
+  shaders and layers of their own, while clipping, fading and rotating the widget stay Slate's job. The cost is a texture
+  as large as the widget, drawn again every frame.
+- **Documents are drawn in premultiplied sRGB.** Browsers blend in sRGB. The finished texture has straight alpha, as Slate expects.
+- **Shaders have their own module.** Unreal needs it before the engine starts, which is too early for the rest of the plugin.
+- **Box shadows are corrected while recording.** RmlUi clips a shadow before blurring it, which leaves it too faint.
 - **QuickJS-ng is the JavaScript engine.** It is small and needs no JIT, which consoles and iOS forbid. Animations
   should therefore run in stylesheets rather than JavaScript.
 - **Each document has its own JavaScript engine.** Documents cannot affect each other, and closing one frees everything. The
@@ -44,6 +47,6 @@ React -> QuickJS -> RmlUi elements, layout and styles -> Slate -> screen
 
 1. Native panel, layout, input and UMG widget. Done.
 2. React proof of concept: QuickJS-ng, `react-reconciler`, and one component with state. Done, including gameplay data and events.
-3. Gradients, shadows and rounded clipping through an RHI renderer.
+3. Gradients, shadows and rounded clipping through an RHI renderer. Done.
 4. Text: Unreal localisation, IME, right-to-left and fallback fonts.
-5. Live reload, TypeScript types and a documented CSS subset.
+5. A documented CSS subset. Live reload and TypeScript types are done.

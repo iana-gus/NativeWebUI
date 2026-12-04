@@ -148,9 +148,9 @@ void FNativeWebUIMesh::SmoothOutlines()
 	const auto GetOuter = [&](int32 Index) {
 		if (OuterOf[Index] == INDEX_NONE)
 		{
-			FVertex Outer = Vertices[Index];
+			FNativeWebUIVertex Outer = Vertices[Index];
 			Outer.Position += Offsets[PointOf[Index]];
-			Outer.Color.A = 0;
+			Outer.Color = FColor::Transparent;
 			OuterOf[Index] = Vertices.Add(Outer);
 		}
 		return OuterOf[Index];

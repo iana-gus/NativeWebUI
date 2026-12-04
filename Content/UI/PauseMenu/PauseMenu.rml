@@ -1,0 +1,10 @@
+<rml>
+<head>
+	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+	<link type="text/rcss" href="PauseMenu.rcss"/>
+	<script src="PauseMenu.js"/>
+</head>
+<body>
+	<div id="app"/>
+</body>
+</rml>

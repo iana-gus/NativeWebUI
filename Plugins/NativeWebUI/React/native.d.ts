@@ -13,6 +13,9 @@ interface NativeElement {
 	insertBefore(child: NativeElement, next: NativeElement | null): void;
 	/** A removed element cannot be added again. */
 	remove(): void;
+	/** Directs keys and gamepad buttons to this element. */
+	focus(): void;
+	/** Besides RmlUi's events, there is "cancel": Escape or the gamepad's right face button. Only the innermost listener receives it. */
 	addEventListener(type: string, listener: (event: NativeEvent) => void): void;
 }
 

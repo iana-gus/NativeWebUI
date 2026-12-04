@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/GammaCorrectionCommon.ush"
+
+// Colours are premultiplied sRGB unless stated otherwise.
+
+Texture2D ClipTexture;
+SamplerState ClipSampler;
+float2 InvClipSize;
+
+float GetClip(float4 SvPosition)
+{
+	return ClipTexture.SampleLevel(ClipSampler, SvPosition.xy * InvClipSize, 0).r;
+}
+
+#if VERTEXSHADER
+
+float2 InvTargetSize;
+
+void DrawVS(
+	in float2 Position : ATTRIBUTE0,
+	in float2 InTexCoord : ATTRIBUTE1,
+	in float4 InColor : ATTRIBUTE2,
+	out float2 TexCoord : TEXCOORD0,
+	out float4 Color : COLOR0,
+	out float4 SvPosition : SV_POSITION)
+{
+	TexCoord = InTexCoord;
+	Color = InColor FCOLOR_COMPONENT_SWIZZLE;
+	SvPosition = float4(Position * InvTargetSize * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+
+#else
+
+Texture2D FillTexture;
+SamplerState FillSampler;
+uint bLinearTexture;
+
+#define GRADIENT_LINEAR 1
+#define GRADIENT_RADIAL 2
+#define GRADIENT_CONIC 3
+
+uint GradientType;
+uint bRepeating;
+float GradientAngle;
+float2 GradientStart;
+float2 GradientEnd;
+uint NumStops;
+
+#ifdef MAX_STOPS
+float4 StopColors[MAX_STOPS];
+float4 StopPositions[(MAX_STOPS + 3) / 4];
+
+float GetStopPosition(uint Index)
+{
+	return StopPositions[Index / 4][Index % 4];
+}
+
+float4 GetGradient(float2 Position)
+{
+	const float2 Offset = Position - GradientStart;
+	float Distance;
+	if (GradientType == GRADIENT_LINEAR)
+	{
+		const float2 Line = GradientEnd - GradientStart;
+		Distance = dot(Offset, Line) / dot(Line, Line);
+	}
+	else if (GradientType == GRADIENT_RADIAL)
+	{
+		Distance = length(Offset / GradientEnd);
+	}
+	else
+	{
+		// Clockwise from the top.
+		Distance = frac((atan2(Offset.x, -Offset.y) - GradientAngle) / (2 * PI));
+	}
+
+	if (bRepeating)
+	{
+		const float First = GetStopPosition(0);
+		const float Period = max(GetStopPosition(NumStops - 1) - First, 0.0001);
+		Distance = First + frac((Distance - First) / Period) * Period;
+	}
+
+	float4 Color = StopColors[0];
+	for (uint Index = 1; Index < min(NumStops, MAX_STOPS); ++Index)
+	{
+		const float Previous = GetStopPosition(Index - 1);
+		const float Width = max(GetStopPosition(Index) - Previous, 0.0001);
+		Color = lerp(Color, StopColors[Index], saturate((Distance - Previous) / Width));
+	}
+	return Color;
+}
+
+void DrawPS(in float2 TexCoord : TEXCOORD0, in float4 Color : COLOR0, in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	float4 Fill;
+	if (GradientType != 0)
+	{
+		Fill = GetGradient(TexCoord);
+	}
+	else
+	{
+		Fill = FillTexture.Sample(FillSampler, TexCoord);
+		if (bLinearTexture)
+		{
+			Fill.rgb = LinearToSrgb(saturate(Fill.rgb)) * Fill.a;
+		}
+	}
+	OutColor = Fill * Color * GetClip(SvPosition);
+}
+#endif
+
+Texture2D SourceTexture;
+SamplerState SourceSampler;
+float2 InvSourceSize;
+float4 SourceBounds; // The first and last pixel centres that may be read.
+float4 Surroundings;
+float2 Direction;
+float Sigma;
+
+float4 ReadSource(float2 Position)
+{
+	const float2 Nearest = clamp(Position, SourceBounds.xy, SourceBounds.zw);
+	const float4 Color = SourceTexture.SampleLevel(SourceSampler, Nearest * InvSourceSize, 0);
+	const float2 Outside = saturate(abs(Nearest - Position));
+	return Surroundings.a > 0 ? lerp(Color, Surroundings, max(Outside.x, Outside.y)) : Color;
+}
+
+#ifdef MAX_BLUR_PIXELS
+/** One direction of a Gaussian blur. Each sample lies between two pixels, so that it reads both. */
+void BlurPS(in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	const float Falloff = -0.5 / (Sigma * Sigma);
+	float4 Sum = ReadSource(SvPosition.xy);
+	float TotalWeight = 1;
+	for (float Pixel = 1; Pixel <= min(3 * Sigma, MAX_BLUR_PIXELS); Pixel += 2)
+	{
+		const float Near = exp(Pixel * Pixel * Falloff);
+		const float Far = exp((Pixel + 1) * (Pixel + 1) * Falloff);
+		const float Weight = Near + Far;
+		const float2 Offset = Direction * (Pixel + Far / Weight);
+		Sum += (ReadSource(SvPosition.xy + Offset) + ReadSource(SvPosition.xy - Offset)) * Weight;
+		TotalWeight += 2 * Weight;
+	}
+	OutColor = Sum / TotalWeight;
+}
+#endif
+
+void BlendPS(in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	OutColor = SourceTexture.Load(int3(SvPosition.xy, 0)) * GetClip(SvPosition);
+}
+
+int2 SourceSize;
+
+/** Writes linear colours with straight alpha. */
+void FinishPS(in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	const int2 Pixel = SvPosition.xy;
+	const float4 Color = SourceTexture.Load(int3(Pixel, 0));
+	float4 Sum = Color;
+	BRANCH
+	if (Color.a == 0)
+	{
+		// Transparent pixels take the colour next to them, or outlines would turn dark when Slate scales or rotates the result.
+		for (uint Index = 0; Index < 9; ++Index)
+		{
+			Sum += SourceTexture.Load(int3(clamp(Pixel + int2(Index % 3, Index / 3) - 1, 0, SourceSize - 1), 0));
+		}
+	}
+	OutColor = float4(sRGBToLinear(saturate(Sum.rgb / max(Sum.a, 0.001))), Color.a);
+}
+
+#endif

@@ -36,7 +36,7 @@ namespace
 			{ EKeys::Gamepad_DPad_Left, KI_LEFT }, { EKeys::Gamepad_DPad_Up, KI_UP }, { EKeys::Gamepad_DPad_Right, KI_RIGHT },
 			{ EKeys::Gamepad_DPad_Down, KI_DOWN }, { EKeys::Gamepad_LeftStick_Left, KI_LEFT }, { EKeys::Gamepad_LeftStick_Up, KI_UP },
 			{ EKeys::Gamepad_LeftStick_Right, KI_RIGHT }, { EKeys::Gamepad_LeftStick_Down, KI_DOWN },
-			{ EKeys::Gamepad_FaceButton_Bottom, KI_RETURN },
+			{ EKeys::Gamepad_FaceButton_Bottom, KI_RETURN }, { EKeys::Gamepad_FaceButton_Right, KI_ESCAPE },
 		};
 		const KeyIdentifier* Found = Keys.Find(Key);
 		return Found ? *Found : KI_UNKNOWN;
@@ -64,6 +64,7 @@ public:
 	{
 		if (GetContext())
 		{
+			FNativeWebUIRuntime::Get()->GetRenderer().Release(*Context);
 			Rml::RemoveContext(Name);
 		}
 	}
@@ -100,7 +101,10 @@ public:
 		}
 		Document = NewDocument;
 		Document->AddEventListener(Rml::EventId::Click, this);
-		Document->Show();
+		// Runs the document's scripts. Showing it must not undo their choice of focused element.
+		Document->UpdateDocument();
+		const bool bHasFocus = Context->GetFocusElement() && Context->GetFocusElement()->GetOwnerDocument() == Document;
+		Document->Show(Rml::ModalFlag::None, bHasFocus ? Rml::FocusFlag::Keep : Rml::FocusFlag::Auto);
 		return true;
 	}
 
@@ -146,6 +150,14 @@ public:
 	}
 
 	bool IsInteracting() const { return GetContext() && Context->IsMouseInteracting(); }
+
+#if WITH_EDITOR
+	/** What to load again when files change. Empty for markup that did not come from a file. */
+	FString ReloadPath;
+	bool bIsPreview = false;
+	uint32 SeenReload = 0;
+	static inline uint32 LastReload = 0;
+#endif
 
 	FOnNativeWebUIElementClicked OnClicked;
 	FOnNativeWebUIEvent OnEvent;
@@ -214,12 +226,27 @@ void SNativeWebUI::Construct(const FArguments& InArgs)
 bool SNativeWebUI::LoadDocument(const FString& Path)
 {
 	Rml::Context* Context = View->BeginLoad();
+#if WITH_EDITOR
+	View->ReloadPath = Path;
+	View->bIsPreview = FNativeWebUIRuntime::bIsLoadingPreview;
+	View->SeenReload = FView::LastReload;
+#endif
 	return Context && View->SetDocument(Context->LoadDocument(ToRml(Path)));
 }
+
+#if WITH_EDITOR
+void SNativeWebUI::ReloadDocuments()
+{
+	++FView::LastReload;
+}
+#endif
 
 bool SNativeWebUI::LoadMarkup(const FString& Markup)
 {
 	Rml::Context* Context = View->BeginLoad();
+#if WITH_EDITOR
+	View->ReloadPath.Reset();
+#endif
 	return Context && View->SetDocument(Context->LoadDocumentFromMemory(ToRml(Markup), "inline.rml"));
 }
 
@@ -298,6 +325,14 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 		}
 		View->OnEvent.ExecuteIfBound(Event.Key);
 	}
+
+#if WITH_EDITOR
+	if (View->SeenReload != FView::LastReload && !View->ReloadPath.IsEmpty())
+	{
+		const TGuardValue<bool> Guard(FNativeWebUIRuntime::bIsLoadingPreview, View->bIsPreview);
+		LoadDocument(FString(View->ReloadPath));
+	}
+#endif
 
 	const FVector2f Size = FVector2f(Geometry.GetLocalSize()) * Geometry.Scale;
 	View->Process([&](Rml::Context& Context) {
@@ -381,7 +416,11 @@ FReply SNativeWebUI::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event
 {
 	const Rml::Input::KeyIdentifier Key = GetKey(Event.GetKey());
 	const bool bConsumed = View->GetContext() && Key != Rml::Input::KI_UNKNOWN
-		&& !View->Process([&](Rml::Context& Context) { return Context.ProcessKeyDown(Key, GetModifiers(Event)); });
+		&& !View->Process([&](Rml::Context& Context) {
+			// Text fields keep every key press for themselves, so scripts learn about this one through an event of its own.
+			Rml::Element* Focused = Key == Rml::Input::KI_ESCAPE ? Context.GetFocusElement() : nullptr;
+			return (!Focused || Focused->DispatchEvent("cancel", Rml::Dictionary(), true, true)) && Context.ProcessKeyDown(Key, GetModifiers(Event));
+		});
 	return bConsumed ? FReply::Handled() : FReply::Unhandled();
 }
 

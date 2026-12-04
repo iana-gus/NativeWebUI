@@ -3,19 +3,16 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Layout/SlateRect.h"
+#include "NativeWebUICanvas.h"
 #include "Rendering/RenderingCommon.h"
-#include "Rendering/SlateRenderTransform.h"
 #include "RmlUiIncludes.h"
 
 class FSlateWindowElementList;
 struct FGeometry;
 
 /**
- * Draws RmlUi geometry as ordinary Slate elements.
- *
- * Supports geometry, textures, rectangular clipping and transforms. RmlUi's optional layer features (filters, box shadows,
- * shader gradients and rounded clip masks) are not implemented.
+ * Draws RmlUi contexts. Records what RmlUi draws, draws it on the render thread with FNativeWebUICanvas, and gives Slate the result
+ * as a texture.
  */
 class FNativeWebUIRenderer final : public Rml::RenderInterface
 {
@@ -25,7 +22,9 @@ public:
 
 	/** Draws a context into a Slate element list and returns the highest layer used. */
 	int32 Paint(Rml::Context& Context, const FGeometry& Geometry, FSlateWindowElementList& OutElements, int32 LayerId,
-		const FLinearColor& InTint, ESlateDrawEffect DrawEffects);
+		const FLinearColor& Tint, ESlateDrawEffect DrawEffects);
+	/** Frees what Paint keeps for a context. */
+	void Release(const Rml::Context& Context);
 
 	virtual Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> Vertices, Rml::Span<const int> Indices) override;
 	virtual void RenderGeometry(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, Rml::TextureHandle TextureHandle) override;
@@ -36,26 +35,50 @@ public:
 	virtual void EnableScissorRegion(bool bEnable) override;
 	virtual void SetScissorRegion(Rml::Rectanglei Region) override;
 	virtual void SetTransform(const Rml::Matrix4f* Transform) override;
+	virtual void EnableClipMask(bool bEnable) override;
+	virtual void RenderToClipMask(Rml::ClipMaskOperation Operation, Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation) override;
+	virtual Rml::LayerHandle PushLayer() override;
+	virtual void CompositeLayers(Rml::LayerHandle Source, Rml::LayerHandle Destination, Rml::BlendMode BlendMode,
+		Rml::Span<const Rml::CompiledFilterHandle> Filters) override;
+	virtual void PopLayer() override;
+	virtual Rml::TextureHandle SaveLayerAsTexture() override;
+	virtual Rml::CompiledFilterHandle CompileFilter(const Rml::String& Name, const Rml::Dictionary& Parameters) override;
+	virtual void ReleaseFilter(Rml::CompiledFilterHandle Filter) override;
+	virtual Rml::CompiledShaderHandle CompileShader(const Rml::String& Name, const Rml::Dictionary& Parameters) override;
+	virtual void RenderShader(Rml::CompiledShaderHandle Shader, Rml::CompiledGeometryHandle Geometry, Rml::Vector2f Translation,
+		Rml::TextureHandle Texture) override;
+	virtual void ReleaseShader(Rml::CompiledShaderHandle Shader) override;
 
 private:
 	struct FTexture;
+	struct FTarget;
+	using FCommand = TUniqueFunction<void(FNativeWebUICanvas&)>;
 
+	void AddMesh(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, bool bClipShape);
+	/** Adds the triangles since the last call to the recording, with the current appearance. */
 	void Flush();
+	FNativeWebUIDraw TakeBatch();
+	FIntRect GetRegion() const;
 
-	TUniquePtr<FTexture> White;
+	TMap<const Rml::Context*, TUniquePtr<FTarget>> Targets;
 
 	// State below is only meaningful while painting.
-	FSlateWindowElementList* Elements = nullptr;
-	int32 Layer = 0;
-	FSlateRenderTransform PixelToWindow;
-	FColor Tint = FColor::White;
-	ESlateDrawEffect Effects = ESlateDrawEffect::None;
-	bool bScissor = false;
-	FSlateRect Scissor;
-	TOptional<Rml::Matrix4f> ElementTransform;
-
-	// Consecutive geometry sharing a texture and clip is merged into one Slate element.
+	Rml::Context* PaintedContext = nullptr;
+	TArray<FCommand> Commands;
+	TArray<FNativeWebUIVertex> Vertices;
+	TArray<uint32> Indices;
+	FNativeWebUIDraw Batch;
 	const FTexture* BatchTexture = nullptr;
-	TArray<FSlateVertex> BatchVertices;
-	TArray<SlateIndex> BatchIndices;
+	TOptional<FIntRect> Scissor;
+	TOptional<Rml::Matrix4f> ElementTransform;
+	Rml::LayerHandle TopLayer = 0;
+
+	/** The last triangles drawn outside an inverse clip mask. See CompositeLayers. */
+	struct FInverseClipped
+	{
+		int32 Command;
+		FNativeWebUIDraw Draw;
+	};
+	TOptional<FInverseClipped> InverseClipped;
+	bool bInverseClip = false;
 };

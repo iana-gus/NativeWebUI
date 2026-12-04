@@ -1,6 +1,6 @@
 # Native Web UI
 
-Build Unreal Engine interfaces with web-style markup and stylesheets. Slate draws them directly: there is no embedded
+Build Unreal Engine interfaces with web-style markup and stylesheets. Unreal draws them directly: there is no embedded
 browser. React and TypeScript support is at the proof-of-concept stage.
 
 **Status:** early experiment. Unreal Engine 5.8, tested on Windows only.
@@ -8,13 +8,14 @@ browser. React and TypeScript support is at the proof-of-concept stage.
 ## Try the demo
 
 1. Open `NativeWebUI.uproject` with Unreal Engine 5.8 and let it compile the modules.
-2. Press Play. The panel comes from `Content/UI/Demo.rml` and `Demo.rcss`. Health and stamina are set in C++;
-   the counter and buttons are React components, in `UI/Demo.tsx`.
+2. Press Play to see an example HUD. Its React component, `Content/UI/HUD/HUD.tsx`, lists the values a game can set; those
+   not set show sample data. `HUD.rcss` holds its styles.
+3. Press P, or the gamepad's menu button, for the pause menu in `Content/UI/PauseMenu`.
 
 ## Use it in a project
 
 1. Copy `Plugins/NativeWebUI` into your project's `Plugins` folder.
-2. In the Content Browser, right-click in a folder and create a **UI Markup** file, such as the one below.
+2. In the Content Browser, right-click in a folder and choose **Web UI > UI Markup**. Write something like the example below.
 3. Right-click the file and choose **Create Widget Blueprint**.
 4. Show it like any other widget, with **Create Widget** and **Add to Viewport**.
 
@@ -32,7 +33,8 @@ You can also add a **Native Web UI** widget to an existing Widget Blueprint and 
 </rml>
 ```
 
-Double-click a markup or stylesheet file to open it in your text editor. Saved changes show the next time you press Play.
+Double-click a markup, stylesheet, component or script file to open it in your text editor. Saved changes show at once, even while
+playing in the editor. Values set by the game are kept; React components start over.
 
 ### Show gameplay data
 
@@ -62,7 +64,7 @@ to Package**.
 React components appear inside an element of a markup file. To change or add some, install [Node.js](https://nodejs.org) and
 run `npm install` once in the project folder.
 
-1. Write a component in `UI`, such as `UI/Hello.tsx`:
+1. In the Content Browser, right-click in a folder and choose **Web UI > React Component**. Name it `Hello` and write:
 
    ```tsx
    import { render } from "native-web-ui";
@@ -73,13 +75,16 @@ run `npm install` once in the project folder.
    	return <button onClick={() => setCount(count + 1)}>Clicked {count} times</button>;
    }
 
-   render(<Hello />, "hello");
+   render(<Hello />, "app");
    ```
 
-2. Run `npm run build`. This checks the types and writes `Content/UI/Hello.js`. While working, `npm run watch` rebuilds
-   after each save, with fuller error messages; run `npm run build` again before committing.
-3. In the markup file's head, add `<script src="Hello.js"/>`. In its body, add `<div id="hello"/>`.
+2. Save it. The editor checks the types and writes `Hello.js` beside the component. Mistakes appear as warnings in the Output Log,
+   and the last working version stays in use.
+3. In the head of a markup file in the same folder, add `<script src="Hello.js"/>`. In its body, add `<div id="app"/>`.
 4. Press Play. Errors and `console.log` go to Unreal's Output Log.
+
+Compiling the project also builds the components. To build them yourself, run `npm run build` (`npm.cmd run build` if PowerShell
+blocks scripts). Outside this project, copy `Build/BuildComponents.bat`, `package.json` and `tsconfig.json` too.
 
 To exchange data with the game, import `useValue` and `sendEvent` from `native-web-ui`:
 
@@ -96,6 +101,17 @@ function Health() {
 - Structure members lose their spaces when React reads them, as in markup. When sending a structure, write the member's exact
   name: `sendEvent("buy", { "Item Name": "Sword" })`.
 
+For menus, which need the keyboard and gamepad as well as the mouse:
+
+- Add `autoFocus` to the control that should be selected first. Style the selected one with `:focus-visible`.
+- Arrow keys, the D-pad and the left stick move between buttons. Give other controls `tab-index: auto; nav: auto` in the stylesheet.
+- `onCancel` runs on Escape or the gamepad's right face button (B or Circle).
+- Show the mouse cursor and focus the widget when the menu opens. Set its navigation to **Stop**, or the arrow keys can leave it.
+  `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` shows how.
+
+For a script without React, choose **Web UI > UI Script** instead. Do not edit or create a `.js` file that has the same name as a
+component beside it: building the component replaces it.
+
 Style values need units, such as `style={{ width: "10dp" }}`. There is no `window`,
 `document` or `fetch`; `Plugins/NativeWebUI/React/native.d.ts` lists what scripts can use.
 
@@ -107,10 +123,12 @@ not the same:
 - Markup must be valid XML, so close every tag.
 - Use `dp` for sizes that follow Unreal's DPI scaling. `px` means physical pixels.
 - Link `Base.rcss` for familiar defaults; elements have no built-in styles.
+- Gradients are decorators: `decorator: linear-gradient(to right, #f00, #00f)`. Radial and conic gradients work too.
+- A `box-shadow` starts with its colour: `box-shadow: #0008 0dp 4dp 12dp`. With a shadow, an element can be at most about 4000 pixels
+  wide or high.
 - A `body` that fills the screen blocks game clicks unless it has `pointer-events: none`.
 
-Not supported yet: CSS grid, box shadows, filters, `linear-gradient`, rounded clipping,
-input methods (IME), and Unreal localisation.
+Not supported yet: CSS grid, filters other than `blur`, `mask-image`, input methods (IME), and Unreal localisation.
 
 ## Licence
 
