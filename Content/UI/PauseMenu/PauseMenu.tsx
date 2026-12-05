@@ -42,7 +42,8 @@ function PauseMenu() {
 	const [isInSettings, setIsInSettings] = useState(false);
 	const close = () => setIsInSettings(false);
 	return (
-		<div id="menu" onCancel={() => isInSettings ? close() : sendEvent("resume")}>
+		// Content/UI/DA_UIInput sends "togglePause" for the gamepad's menu button, which closes the menu from any page.
+		<div id="menu" onCancel={() => isInSettings ? close() : sendEvent("resume")} onTogglePause={() => sendEvent("resume")}>
 			<div id="panel">
 				{isInSettings ? <Settings close={close} /> : <Main openSettings={() => setIsInSettings(true)} />}
 			</div>

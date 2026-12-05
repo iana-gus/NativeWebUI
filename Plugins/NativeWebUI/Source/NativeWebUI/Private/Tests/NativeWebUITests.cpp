@@ -7,10 +7,14 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/Texture2D.h"
+#include "Framework/Application/NavigationConfig.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
 #include "HAL/FileManager.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 #include "Internationalization/Culture.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/PolyglotTextData.h"
@@ -18,6 +22,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIBinding.h"
+#include "NativeWebUIInputConfig.h"
 #include "NativeWebUITextInput.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
@@ -211,6 +216,104 @@ bool FNativeWebUINavigationTest::RunTest(const FString&)
 	TestTrue(TEXT("Game event outside the menu received"), Widget->SendEvent(TEXT("nextTab")));
 	Widget->Tick(Geometry, 0, 0);
 	TestEqual(TEXT("Only the innermost listener receives a game event"), FString::Join(Events, TEXT(",")), FString(TEXT("menuTab,documentTab")));
+	return true;
+}
+
+/** A widget's own input asset decides which keys accept, go back, navigate and send events. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIInputConfigTest, "NativeWebUI.InputConfig",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIInputConfigTest::RunTest(const FString&)
+{
+	const UNativeWebUIInputConfig* Default = LoadObject<UNativeWebUIInputConfig>(nullptr, TEXT("/NativeWebUI/Input/DA_NativeWebUIInput.DA_NativeWebUIInput"));
+	if (TestNotNull(TEXT("The plugin's input asset"), Default))
+	{
+		const TSharedRef<FNavigationConfig> Navigation = Default->MakeNavigationConfig();
+		TestEqual(TEXT("Enter accepts"), Navigation->KeyActionRules.FindRef(EKeys::Enter), EUINavigationAction::Accept);
+		TestEqual(TEXT("The gamepad's accept button accepts"), Navigation->KeyActionRules.FindRef(EKeys::Virtual_Gamepad_Accept.GetVirtualKey()),
+			EUINavigationAction::Accept);
+		TestEqual(TEXT("Escape goes back"), Navigation->KeyActionRules.FindRef(EKeys::Escape), EUINavigationAction::Back);
+		TestEqual(TEXT("The D-pad moves the selection"), Navigation->KeyEventRules.FindRef(EKeys::Gamepad_DPad_Up), EUINavigation::Up);
+		TestTrue(TEXT("The left stick moves the selection"), Navigation->bAnalogNavigation
+			&& Navigation->AnalogHorizontalKey == EKeys::Gamepad_LeftX && Navigation->AnalogVerticalKey == EKeys::Gamepad_LeftY);
+	}
+
+	UInputMappingContext* Mappings = NewObject<UInputMappingContext>();
+	const auto MakeAction = [&](const FKey& Key) {
+		UInputAction* Action = NewObject<UInputAction>();
+		Mappings->MapKey(Action, Key);
+		return Action;
+	};
+	UNativeWebUIInputConfig* Config = NewObject<UNativeWebUIInputConfig>();
+	Config->MappingContext = Mappings;
+	Config->Accept = MakeAction(EKeys::E);
+	Config->Back = MakeAction(EKeys::Q);
+	Config->Up = MakeAction(EKeys::W);
+	Config->Down = MakeAction(EKeys::S);
+	Config->Left = MakeAction(EKeys::Gamepad_Right2D);
+	Config->Events.Add(MakeAction(EKeys::Gamepad_RightShoulder), TEXT("nextTab"));
+
+	const TSharedRef<FNavigationConfig> Navigation = Config->MakeNavigationConfig();
+	const auto Direction = [&](const FKey& Key) { return Navigation->GetNavigationDirectionFromKey(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0)); };
+	TestEqual(TEXT("W is up"), Direction(EKeys::W), EUINavigation::Up);
+	TestEqual(TEXT("The up arrow is no longer a direction"), Direction(EKeys::Up), EUINavigation::Invalid);
+	TestEqual(TEXT("Tab still selects the next element"), Direction(EKeys::Tab), EUINavigation::Next);
+	TestTrue(TEXT("A 2D stick moves the selection on both axes"),
+		Navigation->AnalogHorizontalKey == EKeys::Gamepad_RightX && Navigation->AnalogVerticalKey == EKeys::Gamepad_RightY);
+
+	FString Clicked;
+	TArray<FString> Events;
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI)
+		.OnElementClicked_Lambda([&](const FString& Id) { Clicked = Id; })
+		.OnUIEvent_Lambda([&](const FString& Name) { Events.Add(Name); });
+	Widget->LoadMarkup(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+		<style>button, input { display: block; }</style>
+		<script>
+			ui.document.addEventListener("cancel", () => ui.sendEvent("back", "[]"));
+			ui.document.addEventListener("nextTab", () => ui.sendEvent("tab", "[]"));
+		</script>
+		</head><body>
+		<button id="first" autofocus="">First</button>
+		<button id="second">Second</button>
+		<input id="name" type="text"/>
+		</body></rml>)"));
+	Widget->SetInputConfig(Config);
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+
+	const auto Press = [&](const FKey& Key, TCHAR Character = 0) {
+		return Widget->OnKeyDown(Geometry, FKeyEvent(Key, FModifierKeysState(), 0, false, Character, 0)).IsEventHandled();
+	};
+	const auto Navigate = [&](EUINavigation Navigation, ENavigationGenesis Genesis) {
+		return Widget->OnNavigation(Geometry, FNavigationEvent(FModifierKeysState(), 0, Navigation, Genesis)).GetBoundaryRule();
+	};
+
+	TestFalse(TEXT("S is left to Slate, which navigates with it"), Press(EKeys::S, TEXT('S')));
+	TestEqual(TEXT("Navigation from S moves the selection"), Navigate(EUINavigation::Down, ENavigationGenesis::Keyboard), EUINavigationRule::Stop);
+	TestTrue(TEXT("E accepts"), Press(EKeys::E, TEXT('E')));
+	TestEqual(TEXT("E clicks the selected button"), Clicked, FString(TEXT("second")));
+	TestFalse(TEXT("Escape no longer goes back"), Press(EKeys::Escape, 27));
+	TestTrue(TEXT("Q goes back"), Press(EKeys::Q, TEXT('Q')));
+	TestTrue(TEXT("A mapped button sends its event"), Press(EKeys::Gamepad_RightShoulder));
+	TestFalse(TEXT("An unmapped button is left to the game"), Press(EKeys::Gamepad_LeftShoulder));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Events"), FString::Join(Events, TEXT(",")), FString(TEXT("back,tab")));
+
+	Events.Reset();
+	Navigate(EUINavigation::Down, ENavigationGenesis::Controller);
+	TestTrue(TEXT("Q types in a text field"), Press(EKeys::Q, TEXT('Q')));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Typing does not go back"), FString::Join(Events, TEXT(",")), FString());
+
+	if (const TSharedPtr<FSlateUser> User = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetUser(0) : nullptr)
+	{
+		const TSharedPtr<FNavigationConfig> Before = User->GetUserNavigationConfig();
+		Widget->OnFocusReceived(Geometry, FFocusEvent(EFocusCause::SetDirectly, 0));
+		const TSharedPtr<FNavigationConfig> WhileFocused = User->GetUserNavigationConfig();
+		TestTrue(TEXT("Slate navigates with the asset's keys while the widget has focus"),
+			WhileFocused && WhileFocused->KeyEventRules.FindRef(EKeys::W) == EUINavigation::Up);
+		Widget->OnFocusLost(FFocusEvent(EFocusCause::SetDirectly, 0));
+		TestTrue(TEXT("The previous config returns with focus"), User->GetUserNavigationConfig() == Before);
+	}
 	return true;
 }
 

@@ -7,6 +7,7 @@
 
 class FJsonValue;
 class FNativeWebUIData;
+class UNativeWebUIInputConfig;
 
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIElementClicked, const FString& /*ElementId*/);
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIEvent, const FString& /*EventName*/);
@@ -61,6 +62,12 @@ public:
 	 */
 	bool SendEvent(const FString& Name);
 
+	/**
+	 * Keys and buttons for this document while it has focus. Null uses the asset in Project Settings > Plugins > Native Web UI,
+	 * or Unreal's defaults. See NativeWebUIInputConfig.h.
+	 */
+	void SetInputConfig(const UNativeWebUIInputConfig* Config);
+
 	/** Registers a TrueType or OpenType font for use with the font-family property. */
 	static bool LoadFont(const FString& Path, const FString& Family, bool bBold = false, bool bItalic = false);
 
@@ -84,6 +91,7 @@ public:
 	virtual FNavigationReply OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event) override;
+	virtual FReply OnFocusReceived(const FGeometry& Geometry, const FFocusEvent& Event) override;
 	virtual void OnFocusLost(const FFocusEvent& Event) override;
 	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
 

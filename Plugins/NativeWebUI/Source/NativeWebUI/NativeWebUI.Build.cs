@@ -8,7 +8,7 @@ public class NativeWebUI : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "Slate", "UMG", "InputCore", "Json" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "Slate", "UMG", "InputCore", "Json", "DeveloperSettings", "EnhancedInput" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "ImageCore", "JsonUtilities", "NativeWebUIRendering", "QuickJSLibrary", "RenderCore", "RHI", "RmlUiLibrary" });
 		if (Target.LinkType != TargetLinkType.Monolithic)
 		{

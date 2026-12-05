@@ -4,12 +4,17 @@
 
 #include "AudioDevice.h"
 #include "Blueprint/WidgetTree.h"
-#include "Components/InputComponent.h"
 #include "Dom/JsonValue.h"
+#include "Engine/LocalPlayer.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "NativeWebUIWidget.h"
+#include "UObject/ConstructorHelpers.h"
 
 TSharedRef<SWidget> UNativeWebUIPauseMenu::RebuildWidget()
 {
@@ -46,16 +51,6 @@ void UNativeWebUIPauseMenu::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-FReply UNativeWebUIPauseMenu::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
-{
-	if (Event.GetKey() == EKeys::Gamepad_Special_Right && !Event.IsRepeat())
-	{
-		RemoveFromParent();
-		return FReply::Handled();
-	}
-	return Super::NativeOnKeyDown(Geometry, Event);
-}
-
 void UNativeWebUIPauseMenu::HandleUIEvent(const FString& EventName)
 {
 	if (EventName == TEXT("resume"))
@@ -83,12 +78,30 @@ void UNativeWebUIPauseMenu::HandleUIEvent(const FString& EventName)
 	}
 }
 
+ANativeWebUIDemoPlayerController::ANativeWebUIDemoPlayerController()
+{
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> Context(TEXT("/Game/Input/IMC_Game.IMC_Game"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> Pause(TEXT("/Game/Input/IA_Pause.IA_Pause"));
+	MappingContext = Context.Object;
+	PauseAction = Pause.Object;
+}
+
+void ANativeWebUIDemoPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	UEnhancedInputLocalPlayerSubsystem* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	if (Input && MappingContext)
+	{
+		Input->AddMappingContext(MappingContext, 0);
+	}
+}
+
 void ANativeWebUIDemoPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
-	for (const FKey& Key : { EKeys::Escape, EKeys::P, EKeys::Gamepad_Special_Right })
+	if (UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent); Input && PauseAction)
 	{
-		InputComponent->BindKey(Key, IE_Pressed, this, &ANativeWebUIDemoPlayerController::OpenPauseMenu);
+		Input->BindAction(PauseAction, ETriggerEvent::Started, this, &ANativeWebUIDemoPlayerController::OpenPauseMenu);
 	}
 }
 

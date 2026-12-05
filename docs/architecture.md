@@ -8,6 +8,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 |---|---|---|
 | `SNativeWebUI` | `Plugins/NativeWebUI/Source/NativeWebUI` | Slate widget: one document, its input and its element API |
 | `UNativeWebUIWidget` | same | UMG and Blueprint wrapper |
+| `UNativeWebUIInputConfig`, `UNativeWebUISettings` | same | Data asset of the Enhanced Input actions for navigation, accept, back and named events, with a mapping context, and the project setting that chooses one. `UNativeWebUIInputSubsystem`, a private local player subsystem, adds the mapping context to each player and makes the actions' keys, as Enhanced Input maps them, the player's Slate navigation config. The editor module adds the project's asset to the cook |
 | `FNativeWebUIRenderer` | same, private | Records what RmlUi draws and gives Slate the finished texture |
 | `FNativeWebUIMesh` | same, private | Smooths curved outlines, since documents are drawn without multisampling |
 | `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread. Its shaders are in `Plugins/NativeWebUI/Shaders` |

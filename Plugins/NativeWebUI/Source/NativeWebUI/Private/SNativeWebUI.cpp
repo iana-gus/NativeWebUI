@@ -9,7 +9,11 @@
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/TextLocalizationManager.h"
 #include "NativeWebUIBinding.h"
+#include "Framework/Application/NavigationConfig.h"
+#include "Framework/Application/SlateUser.h"
 #include "NativeWebUIDocument.h"
+#include "NativeWebUIInputConfig.h"
+#include "NativeWebUIInputSubsystem.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
 #include "NativeWebUITextInput.h"
@@ -239,8 +243,91 @@ public:
 	static inline uint32 LastReload = 0;
 #endif
 
+	/** True while the selected element is a text field, where most keys type. */
+	bool IsTyping() { return GetContext() && IsTextField(GetContext()->GetFocusElement()); }
+
+	/** The local player's input subsystem while the widget has a player's focus, or null, as in editor tools. */
+	UNativeWebUIInputSubsystem* GetInputSubsystem() const { return InputSubsystem.Get(); }
+
+	/** The asset that decides the keys now: the player's, which is this widget's own asset if it has one, or else its own. */
+	const UNativeWebUIInputConfig* GetInputConfig() const
+	{
+		const UNativeWebUIInputSubsystem* Subsystem = GetInputSubsystem();
+		return Subsystem ? Subsystem->GetConfig() : InputConfig.Get();
+	}
+
+	/**
+	 * Gives the widget's own asset to the player's input subsystem while the widget has the player's focus. With no player, as in
+	 * editor tools, makes the asset's keys Slate's navigation config for that user directly.
+	 */
+	void InstallNavigationConfig(int32 UserIndex)
+	{
+		if (InstalledUser.IsSet())
+		{
+			return;
+		}
+		InstalledUser = UserIndex;
+		InputSubsystem = UNativeWebUIInputSubsystem::Find(UserIndex);
+		if (UNativeWebUIInputSubsystem* Subsystem = GetInputSubsystem())
+		{
+			Subsystem->SetWidgetConfig(InputConfig.Get());
+			return;
+		}
+		const TSharedPtr<FSlateUser> User = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetUser(UserIndex) : nullptr;
+		if (NavigationConfig && User)
+		{
+			PreviousUserConfig = User->GetUserNavigationConfig();
+			User->SetUserNavigationConfig(NavigationConfig);
+		}
+	}
+
+	void UninstallNavigationConfig()
+	{
+		if (!InstalledUser.IsSet())
+		{
+			return;
+		}
+		if (UNativeWebUIInputSubsystem* Subsystem = GetInputSubsystem())
+		{
+			if (Subsystem->GetConfig() == InputConfig.Get())
+			{
+				Subsystem->SetWidgetConfig(nullptr);
+			}
+		}
+		else
+		{
+			const TSharedPtr<FSlateUser> User = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetUser(*InstalledUser) : nullptr;
+			if (User && NavigationConfig && User->GetUserNavigationConfig() == NavigationConfig)
+			{
+				User->SetUserNavigationConfig(PreviousUserConfig);
+			}
+		}
+		InstalledUser.Reset();
+		InputSubsystem.Reset();
+		PreviousUserConfig.Reset();
+	}
+
+	/** The navigation config that decides which keys accept and go back for this key event. */
+	TSharedRef<FNavigationConfig> GetNavigationConfig(const FInputEvent& Event) const
+	{
+		const TSharedPtr<FSlateUser> User = FSlateApplication::Get().GetUser(Event.GetUserIndex());
+		if (TSharedPtr<FNavigationConfig> Config = User ? User->GetUserNavigationConfig() : nullptr)
+		{
+			return Config.ToSharedRef();
+		}
+		return NavigationConfig ? NavigationConfig.ToSharedRef() : FSlateApplication::Get().GetNavigationConfig();
+	}
+
 	FOnNativeWebUIElementClicked OnClicked;
 	FOnNativeWebUIEvent OnEvent;
+	TWeakObjectPtr<const UNativeWebUIInputConfig> InputConfig;
+	/** Made from InputConfig. */
+	TSharedPtr<FNavigationConfig> NavigationConfig;
+	TOptional<int32> InstalledUser;
+	TSharedPtr<FNavigationConfig> PreviousUserConfig;
+	TWeakObjectPtr<UNativeWebUIInputSubsystem> InputSubsystem;
+	/** The last keyboard key was one the document navigates with itself, so Slate's navigation from it is not repeated. */
+	bool bKeyWasDocumentNavigation = true;
 	FNativeWebUIOutput Output;
 	const TSharedRef<FNativeWebUITextInput> TextInput = MakeShared<FNativeWebUITextInput>(Output);
 	const TSharedRef<FNativeWebUIData> Data;
@@ -326,7 +413,13 @@ private:
 };
 
 SNativeWebUI::SNativeWebUI() = default;
-SNativeWebUI::~SNativeWebUI() = default;
+SNativeWebUI::~SNativeWebUI()
+{
+	if (View)
+	{
+		View->UninstallNavigationConfig();
+	}
+}
 
 void SNativeWebUI::Construct(const FArguments& InArgs)
 {
@@ -518,34 +611,54 @@ FReply SNativeWebUI::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent
 
 FReply SNativeWebUI::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
-	// Slate's navigation config decides which keys and buttons accept and go back, as it does for every widget.
-	const EUINavigationAction Action = FSlateApplication::Get().GetNavigationActionFromKey(Event);
+	// The input asset, or Slate's navigation config as for every widget, decides which keys and buttons accept and go back.
+	const EUINavigationAction Action = View->GetNavigationConfig(Event)->GetNavigationActionFromKey(Event);
+	// In a text field, a key that types a character types it, whatever else it is assigned to.
+	const bool bTypes = View->IsTyping() && Event.GetCharacter() >= 32 && Event.GetCharacter() != 127;
+	using namespace Rml::Input;
+	const KeyIdentifier Key = GetKey(Event.GetKey());
+	if (!Event.GetKey().IsGamepadKey())
+	{
+		View->bKeyWasDocumentNavigation = Key == KI_UP || Key == KI_DOWN || Key == KI_LEFT || Key == KI_RIGHT || Key == KI_TAB;
+	}
+
 	// As with Unreal's buttons, holding a key does not accept or go back again. The key that opened a menu would otherwise close it
 	// as soon as it repeats.
 	if (Event.IsRepeat() && (Action == EUINavigationAction::Accept || Action == EUINavigationAction::Back))
 	{
 		return FReply::Unhandled();
 	}
-	if (Action == EUINavigationAction::Back && View->SendGameEvent(TEXT("cancel")))
+	if (Action == EUINavigationAction::Back && !bTypes && View->SendGameEvent(TEXT("cancel")))
 	{
 		return FReply::Handled();
 	}
-	using namespace Rml::Input;
-	const KeyIdentifier Key = GetKey(Event.GetKey());
-	if (Key != KI_UNKNOWN)
+	if (Key != KI_UNKNOWN && !View->Process([&](Rml::Context& Context) { return Context.ProcessKeyDown(Key, GetModifiers(Event)); }))
 	{
-		const bool bPassed = View->Process([&](Rml::Context& Context) { return Context.ProcessKeyDown(Key, GetModifiers(Event)); });
-		return View->GetContext() && !bPassed ? FReply::Handled() : FReply::Unhandled();
+		return View->GetContext() ? FReply::Handled() : FReply::Unhandled();
 	}
-	// Buttons that are not keys, such as the gamepad's accept button, act as Enter does.
-	return Action == EUINavigationAction::Accept && View->PressKey(KI_RETURN) ? FReply::Handled() : FReply::Unhandled();
+	if (bTypes)
+	{
+		// Keeps Slate from navigating with it.
+		return FReply::Handled();
+	}
+	// Other accept keys and buttons, such as the gamepad's accept button, act as Enter does.
+	if (Action == EUINavigationAction::Accept && Key != KI_RETURN && View->PressKey(KI_RETURN))
+	{
+		return FReply::Handled();
+	}
+	const UNativeWebUIInputConfig* Config = View->GetInputConfig();
+	const UNativeWebUIInputSubsystem* Subsystem = View->GetInputSubsystem();
+	const ULocalPlayer* Player = Subsystem ? Subsystem->GetLocalPlayer() : nullptr;
+	const FString EventName = Config && !Event.IsRepeat() ? Config->GetEventName(Event.GetKey(), Player) : FString();
+	return !EventName.IsEmpty() && View->SendGameEvent(EventName) ? FReply::Handled() : FReply::Unhandled();
 }
 
 FNavigationReply SNativeWebUI::OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event)
 {
 	// The document has already had the arrow keys and Tab as keys. Otherwise, it moves the selection itself if it can, and the
 	// widget's navigation rules decide what happens at its edges.
-	if (Event.GetNavigationGenesis() != ENavigationGenesis::Keyboard && View->Navigate(Event.GetNavigationType()))
+	const bool bDocumentHadKey = Event.GetNavigationGenesis() == ENavigationGenesis::Keyboard && View->bKeyWasDocumentNavigation;
+	if (!bDocumentHadKey && View->Navigate(Event.GetNavigationType()))
 	{
 		return FNavigationReply::Stop();
 	}
@@ -555,6 +668,22 @@ FNavigationReply SNativeWebUI::OnNavigation(const FGeometry& Geometry, const FNa
 bool SNativeWebUI::SendEvent(const FString& Name)
 {
 	return View->SendGameEvent(Name);
+}
+
+void SNativeWebUI::SetInputConfig(const UNativeWebUIInputConfig* Config)
+{
+	if (View->InputConfig.Get() == Config && (View->NavigationConfig != nullptr) == (Config != nullptr))
+	{
+		return;
+	}
+	const TOptional<int32> User = View->InstalledUser;
+	View->UninstallNavigationConfig();
+	View->InputConfig = Config;
+	View->NavigationConfig = Config ? Config->MakeNavigationConfig() : TSharedPtr<FNavigationConfig>();
+	if (User.IsSet())
+	{
+		View->InstallNavigationConfig(*User);
+	}
 }
 
 FReply SNativeWebUI::OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event)
@@ -578,8 +707,15 @@ FReply SNativeWebUI::OnKeyChar(const FGeometry& Geometry, const FCharacterEvent&
 	return bConsumed ? FReply::Handled() : FReply::Unhandled();
 }
 
+FReply SNativeWebUI::OnFocusReceived(const FGeometry& Geometry, const FFocusEvent& Event)
+{
+	View->InstallNavigationConfig(Event.GetUser());
+	return SLeafWidget::OnFocusReceived(Geometry, Event);
+}
+
 void SNativeWebUI::OnFocusLost(const FFocusEvent& Event)
 {
+	View->UninstallNavigationConfig();
 	SLeafWidget::OnFocusLost(Event);
 	View->TextInput->Stop();
 }

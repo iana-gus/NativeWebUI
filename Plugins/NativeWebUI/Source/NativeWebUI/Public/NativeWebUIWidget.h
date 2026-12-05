@@ -10,6 +10,7 @@
 class FJsonValue;
 class FNativeWebUIData;
 class SNativeWebUI;
+class UNativeWebUIInputConfig;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIElementClickedEvent, const FString&, ElementId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIScriptEvent, const FString&, EventName);
@@ -24,6 +25,13 @@ public:
 	/** Document shown when the widget is created, such as "/Game/UI/Hud.rml" or "UI/Hud.rml". */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Native Web UI", meta = (GetOptions = "GetDocumentOptions"))
 	FString DocumentPath;
+
+	/**
+	 * Keys and buttons for this document while it has focus, instead of the asset in Project Settings > Plugins > Native Web UI.
+	 * Empty uses that one, or Unreal's defaults.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Native Web UI", meta = (DisplayName = "Input"))
+	TObjectPtr<UNativeWebUIInputConfig> InputConfig;
 
 	/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
 	UPROPERTY(BlueprintAssignable, Category = "Native Web UI")
@@ -65,6 +73,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Native Web UI", meta = (DisplayName = "Send UI Event"))
 	bool SendEvent(const FString& Name);
+
+	/** Changes the keys and buttons for this document. Null uses the asset in Project Settings. */
+	UFUNCTION(BlueprintCallable, Category = "Native Web UI", meta = (DisplayName = "Set UI Input"))
+	void SetInputConfig(UNativeWebUIInputConfig* Config);
 
 	virtual void ReleaseSlateResources(bool bReleaseChildren) override;
 #if WITH_EDITOR

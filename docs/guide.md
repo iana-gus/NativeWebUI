@@ -139,11 +139,14 @@ A menu needs the mouse cursor and the keyboard or gamepad, and should usually pa
 
 ### In C++
 
-Add `NativeWebUI` to your module's dependencies, and `Json` if you set values. Three classes are public:
+Add `NativeWebUI` to your module's dependencies, `Json` if you set values, and `EnhancedInput` if you use the input asset's
+actions. These classes are public:
 
 - `UNativeWebUIWidget`, the UMG widget, in `NativeWebUIWidget.h`.
 - `SNativeWebUI`, the Slate widget it wraps, in `SNativeWebUI.h`, for Slate code and editor tools.
 - `FNativeWebUIData`, in `NativeWebUIData.h`: values that a Slate widget shows, kept apart from it.
+- `UNativeWebUIInputConfig` and `UNativeWebUISettings`, in `NativeWebUIInputConfig.h`: the
+  [input asset](input.md#choosing-the-keys-and-buttons) and the project setting that chooses one.
 
 ```cpp
 #include "SNativeWebUI.h"
@@ -352,9 +355,10 @@ accepting and going back need no events: the widget handles them, as described i
 - Events carry no value. To send one, set it with **Set UI Value** first and read it with `useValue` or `ui.getValue`.
 - Use names of your own. A name such as `click` would look like the player's click to the document.
 
-For example, to switch tabs with the gamepad's shoulder buttons, override **On Key Down** in the Widget Blueprint, call
-**Send UI Event** with `nextTab` for the right shoulder and `previousTab` for the left, and return **Handled**. The document does
-not use those buttons, so they reach **On Key Down**. Then:
+For a fixed button, the [input asset](input.md#choosing-the-keys-and-buttons)'s **Events** list does this with no Blueprint or
+C++. For example, to switch tabs with the gamepad's shoulder buttons, map **Gamepad Right Shoulder** and **Gamepad Left Shoulder**
+to two input actions in a mapping context, and add the actions to **Events** with `nextTab` and `previousTab`. Or override **On Key Down** in the Widget Blueprint, call **Send UI Event** with
+those names, and return **Handled**; the document does not use those buttons, so they reach **On Key Down**. Then:
 
 ```tsx
 <div className="tabs" onNextTab={() => setTab((tab + 1) % tabs.length)} onPreviousTab={() => setTab((tab + tabs.length - 1) % tabs.length)}>
@@ -415,9 +419,9 @@ widget's **Navigation** rules decide, as for any widget: **Stop** keeps the sele
 moves Unreal's focus to the next widget in that direction. Buttons the document does not use, such as the shoulder buttons, go on
 to the Widget Blueprint's **On Key Down** and then to the game.
 
-To change which buttons do what, give Slate a navigation config of your own in C++, as for all of Unreal's widgets:
-`FSlateApplication::Get().SetNavigationConfig(MakeShared<FMyNavigationConfig>())`. For other buttons, use
-[Send UI Event](#events-from-the-game).
+To change which keys and buttons do what, make a **Native Web UI Input** data asset and choose it in **Project Settings > Plugins >
+Native Web UI**, or on one widget. Its **Events** list makes other buttons send named events to the document. See
+[Choosing the keys and buttons](input.md#choosing-the-keys-and-buttons).
 
 ### Selection and navigation
 
@@ -779,6 +783,8 @@ All of these belong to the Native Web UI widget.
 | Name | Kind | Does |
 |---|---|---|
 | **Document Path** | Property | The markup file shown when the widget is created |
+| **Input** | Property | A Native Web UI Input asset for this widget, instead of the one in Project Settings |
+| **Set UI Input** | Function | Changes **Input** at run time. None uses the one in Project Settings |
 | **Load Document** | Function | Shows another markup file. Returns false if it cannot be loaded |
 | **Set UI Value** | Function | Sets a value by name. Takes any variable |
 | **Get UI Value** | Pure function | Reads a value into a variable of the right type. Returns false if it does not exist or cannot become that type |
@@ -809,6 +815,7 @@ All of these belong to the Native Web UI widget.
 | `SetValue`, `GetValue` | As above |
 | `bool SetElementText(Id, Text)`, `SetElementClass(Id, Class, bEnabled)`, `SetElementStyle(Id, Property, Value)` | As in Blueprint |
 | `bool SendEvent(const FString& Name)` | As **Send UI Event** |
+| `void SetInputConfig(const UNativeWebUIInputConfig* Config)` | As **Set UI Input** |
 | `FString GetElementMarkup(const FString& ElementId) const` | An element's contents as markup, or an empty string |
 | `TOptional<FBox2f> GetElementBounds(const FString& ElementId) const` | An element's border box in physical pixels, relative to the widget |
 | `static bool LoadFont(Path, Family, bBold, bItalic)` | Loads a font for every document |

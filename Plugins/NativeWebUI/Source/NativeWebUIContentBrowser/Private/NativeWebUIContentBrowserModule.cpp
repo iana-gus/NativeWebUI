@@ -8,6 +8,7 @@
 #include "ContentBrowserFileDataCore.h"
 #include "ContentBrowserFileDataSource.h"
 #include "Editor.h"
+#include "GameDelegates.h"
 #include "IContentBrowserDataModule.h"
 #include "Interfaces/IPluginManager.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -15,6 +16,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "NativeWebUIInputConfig.h"
 #include "NativeWebUILiveReload.h"
 #include "NativeWebUIWidget.h"
 #include "Styling/SlateIconFinder.h"
@@ -53,6 +55,8 @@ class FNativeWebUIContentBrowserModule final : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
+		// Cooking runs as a commandlet, so this is added for it too.
+		CookHandle = FGameDelegates::Get().GetModifyCookDelegate().AddStatic(&FNativeWebUIContentBrowserModule::AddInputConfigToCook);
 		if (GIsEditor && !IsRunningCommandlet())
 		{
 			FCoreDelegates::GetOnPostEngineInit().AddRaw(this, &FNativeWebUIContentBrowserModule::Register);
@@ -61,6 +65,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		FGameDelegates::Get().GetModifyCookDelegate().Remove(CookHandle);
 		FCoreDelegates::GetOnPostEngineInit().RemoveAll(this);
 		UToolMenus::UnregisterOwner(this);
 		LiveReload.Reset();
@@ -68,6 +73,18 @@ public:
 	}
 
 private:
+	FDelegateHandle CookHandle;
+
+	/** Project Settings refers to the input asset only by path, which the cooker does not follow by itself. */
+	static void AddInputConfigToCook(TConstArrayView<const ITargetPlatform*>, TArray<FName>& PackagesToCook, TArray<FName>&)
+	{
+		const FSoftObjectPath& Path = GetDefault<UNativeWebUISettings>()->InputConfig.ToSoftObjectPath();
+		if (!Path.IsNull())
+		{
+			PackagesToCook.AddUnique(Path.GetLongPackageFName());
+		}
+	}
+
 	static ContentBrowserFileData::FFileActions MakeFileType(const TCHAR* Extension, const TCHAR* TypePath, const FText& Name,
 		const FText& Description, FColor Color, const TCHAR* Template)
 	{

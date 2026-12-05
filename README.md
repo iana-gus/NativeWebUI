@@ -115,7 +115,9 @@ For menus, which need the keyboard and gamepad as well as the mouse:
 - Arrow keys, the D-pad and the left stick move between buttons, and the gamepad's accept button clicks, as with Unreal's own
   widgets. `Base.rcss` makes buttons and form fields selectable; give other elements `tab-index: auto; nav: auto`.
 - `onCancel` runs on Escape or the gamepad's back button.
-- For any other button, call **Send UI Event** with a name such as `nextTab`, and handle it with `onNextTab`.
+- Which keys and buttons navigate, accept and go back comes from Enhanced Input, so players' key remapping applies to menus. A
+  data asset names the input actions, for the whole game or one widget. Its **Events** list sends other actions to the document:
+  a shoulder button's action can send `nextTab`, handled with `onNextTab`. The game can also call **Send UI Event**.
 - Show the mouse cursor and focus the widget when the menu opens. Set its navigation to **Stop**, or the arrow keys can leave it.
   `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` shows how.
 

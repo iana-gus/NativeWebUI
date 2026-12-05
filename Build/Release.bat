@@ -21,6 +21,7 @@ copy /y README.md "%Release%\NativeWebUI" >nul || exit /b 1
 mkdir "%Release%\NativeWebUI\docs"
 copy /y docs\styles.md "%Release%\NativeWebUI\docs" >nul || exit /b 1
 copy /y docs\guide.md "%Release%\NativeWebUI\docs" >nul || exit /b 1
+copy /y docs\input.md "%Release%\NativeWebUI\docs" >nul || exit /b 1
 del /s /q "%Release%\NativeWebUI\*.pdb" >nul
 
 "%SystemRoot%\System32\tar.exe" -a -c -f "%Zip%" -C "%Release%" NativeWebUI || exit /b 1

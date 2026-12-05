@@ -16,6 +16,9 @@
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/PolyglotTextData.h"
 #include "Internationalization/TextLocalizationManager.h"
+#include "Engine/LocalPlayer.h"
+#include "Framework/Application/NavigationConfig.h"
+#include "Framework/Application/SlateUser.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIWidget.h"
@@ -155,7 +158,15 @@ bool FNativeWebUIPauseMenuTest::RunTest(const FString&)
 		});
 	};
 
-	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([] { UGameplayStatics::SetSubtitlesEnabled(true); }, 2.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this] {
+		UGameplayStatics::SetSubtitlesEnabled(true);
+		// Content/UI/DA_UIInput sends "togglePause" for the menu button, which closes the menu below.
+		const ULocalPlayer* Player = GEngine->GameViewport->GetWorld()->GetFirstLocalPlayerFromController();
+		const TSharedPtr<const FSlateUser> User = Player ? Player->GetSlateUser() : nullptr;
+		const TSharedPtr<FNavigationConfig> Navigation = User ? User->GetUserNavigationConfig() : nullptr;
+		TestTrue(TEXT("The player navigates with the input asset's keys"),
+			Navigation && Navigation->KeyActionRules.FindRef(EKeys::Escape) == EUINavigationAction::Back);
+	}, 2.0f));
 	// The key that opens the menu repeats while it is held. The menu must not take that for Back.
 	Hold(EKeys::Escape);
 	CheckOpen(TEXT("Opened with Escape, and stays open while it is held"), true);

@@ -5,6 +5,7 @@
 #include "Dom/JsonValue.h"
 #include "JsonObjectConverter.h"
 #include "NativeWebUIData.h"
+#include "NativeWebUIInputConfig.h"
 #include "NativeWebUIRuntime.h"
 #include "SNativeWebUI.h"
 
@@ -95,6 +96,15 @@ bool UNativeWebUIWidget::SendEvent(const FString& Name)
 	return Slate && Slate->SendEvent(Name);
 }
 
+void UNativeWebUIWidget::SetInputConfig(UNativeWebUIInputConfig* Config)
+{
+	InputConfig = Config;
+	if (Slate)
+	{
+		Slate->SetInputConfig(Config);
+	}
+}
+
 void UNativeWebUIWidget::ReleaseSlateResources(bool bReleaseChildren)
 {
 	Super::ReleaseSlateResources(bReleaseChildren);
@@ -110,6 +120,10 @@ const FText UNativeWebUIWidget::GetPaletteCategory()
 void UNativeWebUIWidget::PostEditChangeProperty(FPropertyChangedEvent& Event)
 {
 	Super::PostEditChangeProperty(Event);
+	if (Slate && Event.GetPropertyName() == GET_MEMBER_NAME_CHECKED(UNativeWebUIWidget, InputConfig))
+	{
+		Slate->SetInputConfig(InputConfig);
+	}
 	if (Slate && Event.GetPropertyName() == GET_MEMBER_NAME_CHECKED(UNativeWebUIWidget, DocumentPath))
 	{
 		// Show nothing, rather than the previous document, if there is no new one.
@@ -168,6 +182,7 @@ TSharedRef<SWidget> UNativeWebUIWidget::RebuildWidget()
 				This->OnUIEvent.Broadcast(EventName);
 			}
 		});
+	Slate->SetInputConfig(InputConfig);
 	return Slate.ToSharedRef();
 }
 
