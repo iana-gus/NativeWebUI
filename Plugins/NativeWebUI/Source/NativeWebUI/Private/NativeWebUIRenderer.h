@@ -42,6 +42,7 @@ public:
 		Rml::Span<const Rml::CompiledFilterHandle> Filters) override;
 	virtual void PopLayer() override;
 	virtual Rml::TextureHandle SaveLayerAsTexture() override;
+	virtual Rml::CompiledFilterHandle SaveLayerAsMaskImage() override;
 	virtual Rml::CompiledFilterHandle CompileFilter(const Rml::String& Name, const Rml::Dictionary& Parameters) override;
 	virtual void ReleaseFilter(Rml::CompiledFilterHandle Filter) override;
 	virtual Rml::CompiledShaderHandle CompileShader(const Rml::String& Name, const Rml::Dictionary& Parameters) override;

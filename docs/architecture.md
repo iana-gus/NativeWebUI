@@ -55,4 +55,4 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 2. React proof of concept: QuickJS-ng, `react-reconciler`, and one component with state. Done, including gameplay data and events.
 3. Gradients, shadows and rounded clipping through an RHI renderer. Done.
 4. Text: Unreal localisation, IME and fallback fonts are done. Right-to-left languages need text shaping, which RmlUi's font engine lacks.
-5. A documented CSS subset. Live reload and TypeScript types are done.
+5. A [documented CSS subset](styles.md), live reload and TypeScript types. Done.

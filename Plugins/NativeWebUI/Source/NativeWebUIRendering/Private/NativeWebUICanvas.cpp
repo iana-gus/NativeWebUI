@@ -122,6 +122,26 @@ namespace
 	};
 	IMPLEMENT_GLOBAL_SHADER(FBlurPS, "/Plugin/NativeWebUI/Private/NativeWebUI.usf", "BlurPS", SF_Pixel);
 
+	class FFilterPS : public FGlobalShader
+	{
+	public:
+		DECLARE_GLOBAL_SHADER(FFilterPS);
+		SHADER_USE_PARAMETER_STRUCT(FFilterPS, FGlobalShader);
+		BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+			SHADER_PARAMETER_RDG_TEXTURE(Texture2D, SourceTexture)
+			SHADER_PARAMETER_SAMPLER(SamplerState, SourceSampler)
+			SHADER_PARAMETER(FVector2f, InvSourceSize)
+			SHADER_PARAMETER(FVector4f, SourceBounds)
+			SHADER_PARAMETER(FMatrix44f, Colors)
+			SHADER_PARAMETER(FVector2f, Offset)
+			SHADER_PARAMETER_RDG_TEXTURE(Texture2D, MaskTexture)
+			SHADER_PARAMETER_SAMPLER(SamplerState, MaskSampler)
+			SHADER_PARAMETER(FVector2f, InvMaskSize)
+			RENDER_TARGET_BINDING_SLOTS()
+		END_SHADER_PARAMETER_STRUCT()
+	};
+	IMPLEMENT_GLOBAL_SHADER(FFilterPS, "/Plugin/NativeWebUI/Private/NativeWebUI.usf", "FilterPS", SF_Pixel);
+
 	class FBlendPS : public FGlobalShader
 	{
 	public:
@@ -189,8 +209,9 @@ FNativeWebUICanvas::FNativeWebUICanvas(FRDGBuilder& InGraphBuilder, FIntPoint Si
 		IndexBuffer = UE::RHIResourceUtils::CreateIndexBufferFromArray(GraphBuilder.RHICmdList, TEXT("NativeWebUI.Indices"), EBufferUsageFlags::Volatile, Indices);
 	}
 	PushLayer(Size);
-	NoClip = CreateCleared(GraphBuilder, TEXT("NativeWebUI.NoClip"), FIntPoint(1, 1), PF_R8, FLinearColor::White);
+	NoClip = CreateCleared(GraphBuilder, TEXT("NativeWebUI.NoClip"), FIntPoint(1, 1), LayerFormat, FLinearColor::White);
 	Clip = NoClip;
+	Mask = NoClip;
 }
 
 void FNativeWebUICanvas::DrawTriangles(const FNativeWebUIDraw& Draw, FRDGTextureRef Target, FRDGTextureRef InClip, FRHIBlendState* BlendState)
@@ -295,47 +316,93 @@ void FNativeWebUICanvas::PopLayer()
 	Layers.Pop();
 }
 
-void FNativeWebUICanvas::Blend(int32 Source, int32 Destination, FIntRect Region, bool bClip, float BlurSigma, FColor Surroundings)
+void FNativeWebUICanvas::DrawLayer(FRDGTextureRef Source, FRDGTextureRef Target, FIntRect Region, FRDGTextureRef InClip)
 {
-	FRDGTextureRef SourceTexture = Layers[Source];
+	FBlendPS::FParameters* Parameters = GraphBuilder.AllocParameters<FBlendPS::FParameters>();
+	Parameters->SourceTexture = Source;
+	Parameters->ClipTexture = InClip;
+	Parameters->ClipSampler = GetPointClamp();
+	Parameters->InvClipSize = GetInverseSize(InClip);
+	Parameters->RenderTargets[0] = FRenderTargetBinding(Target, ERenderTargetLoadAction::ELoad);
+	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
+	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("NativeWebUI.Blend"), TShaderMapRef<FBlendPS>(ShaderMap), Parameters, Region,
+		GetPremultipliedBlend());
+}
+
+FRDGTextureRef FNativeWebUICanvas::ApplyFilter(const FNativeWebUIFilter& Filter, FRDGTextureRef Source, FIntRect Region, FColor Surroundings)
+{
+	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
+	const FRDGTextureDesc Desc = FRDGTextureDesc::Create2D(Source->Desc.Extent, LayerFormat, FClearValueBinding::None,
+		TexCreate_RenderTargetable | TexCreate_ShaderResource);
+	const FVector4f SourceBounds(Region.Min.X + 0.5f, Region.Min.Y + 0.5f, Region.Max.X - 0.5f, Region.Max.Y - 0.5f);
+	FRDGTextureRef Result = Source;
+
+	// A blur on its own needs only the passes below.
+	if (Filter.BlurSigma <= 0.0f || Filter.bShadow)
+	{
+		Result = GraphBuilder.CreateTexture(Desc, TEXT("NativeWebUI.Filter"));
+		FRDGTextureRef MaskTexture = Filter.bMask ? Mask : NoClip;
+		FFilterPS::FParameters* Parameters = GraphBuilder.AllocParameters<FFilterPS::FParameters>();
+		Parameters->SourceTexture = Source;
+		Parameters->SourceSampler = GetBilinearClamp();
+		Parameters->InvSourceSize = GetInverseSize(Source);
+		Parameters->SourceBounds = SourceBounds;
+		Parameters->Colors = Filter.Colors;
+		Parameters->Offset = Filter.Offset;
+		Parameters->MaskTexture = MaskTexture;
+		Parameters->MaskSampler = GetPointClamp();
+		Parameters->InvMaskSize = GetInverseSize(MaskTexture);
+		Parameters->RenderTargets[0] = FRenderTargetBinding(Result, ERenderTargetLoadAction::ENoAction);
+		FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("NativeWebUI.Filter"), TShaderMapRef<FFilterPS>(ShaderMap), Parameters, Region);
+	}
+
+	for (const FVector2f Direction : { FVector2f(1.0f, 0.0f), FVector2f(0.0f, 1.0f) })
+	{
+		if (Filter.BlurSigma <= 0.0f)
+		{
+			break;
+		}
+		FRDGTextureRef Blurred = GraphBuilder.CreateTexture(Desc, TEXT("NativeWebUI.Blur"));
+		FBlurPS::FParameters* Parameters = GraphBuilder.AllocParameters<FBlurPS::FParameters>();
+		Parameters->SourceTexture = Result;
+		Parameters->SourceSampler = GetBilinearClamp();
+		Parameters->InvSourceSize = GetInverseSize(Result);
+		Parameters->SourceBounds = SourceBounds;
+		Parameters->Surroundings = FVector4f(Surroundings.ReinterpretAsLinear());
+		Parameters->Direction = Direction;
+		Parameters->Sigma = FMath::Min(Filter.BlurSigma, MaxBlurSigma);
+		Parameters->RenderTargets[0] = FRenderTargetBinding(Blurred, ERenderTargetLoadAction::ENoAction);
+		FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("NativeWebUI.Blur"), TShaderMapRef<FBlurPS>(ShaderMap), Parameters, Region);
+		Result = Blurred;
+	}
+
+	if (Filter.bShadow)
+	{
+		DrawLayer(Source, Result, Region, NoClip);
+	}
+	return Result;
+}
+
+void FNativeWebUICanvas::Blend(int32 Source, int32 Destination, FIntRect Region, bool bClip, TConstArrayView<FNativeWebUIFilter> Filters, FColor Surroundings)
+{
+	FRDGTextureRef Result = Layers[Source];
 	FRDGTextureRef Target = Layers[Destination];
-	Region.Clip(FIntRect(FIntPoint::ZeroValue, SourceTexture->Desc.Extent));
+	Region.Clip(FIntRect(FIntPoint::ZeroValue, Result->Desc.Extent));
 	Region.Clip(FIntRect(FIntPoint::ZeroValue, Target->Desc.Extent));
 	if (Region.IsEmpty())
 	{
 		return;
 	}
-
-	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
-	for (const FVector2f Direction : { FVector2f(1.0f, 0.0f), FVector2f(0.0f, 1.0f) })
+	for (const FNativeWebUIFilter& Filter : Filters)
 	{
-		if (BlurSigma <= 0.0f)
-		{
-			break;
-		}
-		FRDGTextureRef Blurred = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(SourceTexture->Desc.Extent, LayerFormat, FClearValueBinding::None,
-			TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("NativeWebUI.Blur"));
-		FBlurPS::FParameters* Parameters = GraphBuilder.AllocParameters<FBlurPS::FParameters>();
-		Parameters->SourceTexture = SourceTexture;
-		Parameters->SourceSampler = GetBilinearClamp();
-		Parameters->InvSourceSize = GetInverseSize(SourceTexture);
-		Parameters->SourceBounds = FVector4f(Region.Min.X + 0.5f, Region.Min.Y + 0.5f, Region.Max.X - 0.5f, Region.Max.Y - 0.5f);
-		Parameters->Surroundings = FVector4f(Surroundings.ReinterpretAsLinear());
-		Parameters->Direction = Direction;
-		Parameters->Sigma = FMath::Min(BlurSigma, MaxBlurSigma);
-		Parameters->RenderTargets[0] = FRenderTargetBinding(Blurred, ERenderTargetLoadAction::ENoAction);
-		FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("NativeWebUI.Blur"), TShaderMapRef<FBlurPS>(ShaderMap), Parameters, Region);
-		SourceTexture = Blurred;
+		Result = ApplyFilter(Filter, Result, Region, Surroundings);
 	}
+	DrawLayer(Result, Target, Region, bClip ? Clip : NoClip);
+}
 
-	FBlendPS::FParameters* Parameters = GraphBuilder.AllocParameters<FBlendPS::FParameters>();
-	Parameters->SourceTexture = SourceTexture;
-	Parameters->ClipTexture = bClip ? Clip : NoClip;
-	Parameters->ClipSampler = GetPointClamp();
-	Parameters->InvClipSize = GetInverseSize(Parameters->ClipTexture);
-	Parameters->RenderTargets[0] = FRenderTargetBinding(Target, ERenderTargetLoadAction::ELoad);
-	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("NativeWebUI.Blend"), TShaderMapRef<FBlendPS>(ShaderMap), Parameters, Region,
-		GetPremultipliedBlend());
+void FNativeWebUICanvas::SaveMask()
+{
+	Mask = Layers.Last();
 }
 
 void FNativeWebUICanvas::SaveLayer(FIntRect Region, const FNativeWebUISavedLayer& Destination)

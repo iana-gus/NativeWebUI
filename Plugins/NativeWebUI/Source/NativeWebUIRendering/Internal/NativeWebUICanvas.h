@@ -58,6 +58,19 @@ struct FNativeWebUIDraw
 	bool bTiled = false;
 };
 
+/** Changes a layer before it is blended: first its colours, then its position, then its sharpness. */
+struct FNativeWebUIFilter
+{
+	/** Each row is what red, green, blue or alpha turns into. Applies to premultiplied colours. */
+	FMatrix44f Colors = FMatrix44f::Identity;
+	FVector2f Offset = FVector2f::ZeroVector;
+	float BlurSigma = 0.0f;
+	/** True to multiply by the alpha of the layer passed to SaveMask. */
+	bool bMask = false;
+	/** True to draw the unchanged layer on top. */
+	bool bShadow = false;
+};
+
 enum class ENativeWebUIClip : uint8
 {
 	Set,
@@ -83,10 +96,12 @@ public:
 	void PushLayer(FIntPoint Size);
 	void PopLayer();
 	/**
-	 * Draws one layer over another, after blurring it. Layers are numbered from 0, the document itself.
-	 * The blur continues Surroundings into the region, or if that is transparent, the colours at the region's edge.
+	 * Draws one layer over another, after applying filters to it. Layers are numbered from 0, the document itself.
+	 * A blur continues Surroundings into the region, or if that is transparent, the colours at the region's edge.
 	 */
-	void Blend(int32 Source, int32 Destination, FIntRect Region, bool bClip, float BlurSigma, FColor Surroundings);
+	void Blend(int32 Source, int32 Destination, FIntRect Region, bool bClip, TConstArrayView<FNativeWebUIFilter> Filters, FColor Surroundings);
+	/** Makes the top layer the mask for filters, even after it is popped. */
+	void SaveMask();
 	void SaveLayer(FIntRect Region, const FNativeWebUISavedLayer& Destination);
 
 	/** Copies the document to a texture that Slate can draw like any other: sRGB with straight alpha. */
@@ -94,6 +109,8 @@ public:
 
 private:
 	void DrawTriangles(const FNativeWebUIDraw& Draw, FRDGTextureRef Target, FRDGTextureRef InClip, FRHIBlendState* BlendState);
+	void DrawLayer(FRDGTextureRef Source, FRDGTextureRef Target, FIntRect Region, FRDGTextureRef InClip);
+	FRDGTextureRef ApplyFilter(const FNativeWebUIFilter& Filter, FRDGTextureRef Source, FIntRect Region, FColor Surroundings);
 
 	FRDGBuilder& GraphBuilder;
 	FBufferRHIRef VertexBuffer;
@@ -102,4 +119,5 @@ private:
 	TArray<FRDGTextureRef> Layers;
 	FRDGTextureRef NoClip;
 	FRDGTextureRef Clip;
+	FRDGTextureRef Mask;
 };

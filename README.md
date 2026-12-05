@@ -145,18 +145,15 @@ Chinese, Japanese, Korean and Thai characters that a font lacks come from Unreal
 ## What differs from a browser
 
 Markup and styles follow RmlUi's [RML and RCSS](https://mikke89.github.io/RmlUiDoc/), which resemble HTML and CSS but are
-not the same:
+not the same. The [style guide](docs/styles.md) lists what works, with examples. The main differences:
 
 - Markup must be valid XML, so close every tag.
 - Use `dp` for sizes that follow Unreal's DPI scaling. `px` means physical pixels.
 - Link `Base.rcss` for familiar defaults; elements have no built-in styles.
-- Gradients are decorators: `decorator: linear-gradient(to right, #f00, #00f)`. Radial and conic gradients work too.
-- A `box-shadow` starts with its colour: `box-shadow: #0008 0dp 4dp 12dp`. With a shadow, an element can be at most about 4000 pixels
-  wide or high.
+- Gradients and images are decorators: `decorator: linear-gradient(to right, #f00, #00f)`.
 - A `body` that fills the screen blocks game clicks unless it has `pointer-events: none`.
 
-Not supported yet: CSS grid, filters other than `blur`, `mask-image`, right-to-left languages such as Arabic and Hebrew, and line breaks
-inside Thai sentences.
+Not supported yet: CSS grid, right-to-left languages such as Arabic and Hebrew, and line breaks inside Thai sentences.
 
 ## Licence
 

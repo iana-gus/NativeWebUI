@@ -148,6 +148,22 @@ void BlurPS(in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0
 }
 #endif
 
+float4x4 Colors;
+float2 Offset;
+Texture2D MaskTexture;
+SamplerState MaskSampler;
+float2 InvMaskSize;
+
+void FilterPS(in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	const float2 Position = SvPosition.xy - Offset;
+	const bool bInside = all(Position >= SourceBounds.xy) && all(Position <= SourceBounds.zw);
+	const float4 Color = bInside ? SourceTexture.SampleLevel(SourceSampler, Position * InvSourceSize, 0) : 0;
+	OutColor = mul(Color, Colors);
+	OutColor.rgb = clamp(OutColor.rgb, 0, OutColor.a);
+	OutColor *= MaskTexture.SampleLevel(MaskSampler, SvPosition.xy * InvMaskSize, 0).a;
+}
+
 void BlendPS(in float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
 {
 	OutColor = SourceTexture.Load(int3(SvPosition.xy, 0)) * GetClip(SvPosition);

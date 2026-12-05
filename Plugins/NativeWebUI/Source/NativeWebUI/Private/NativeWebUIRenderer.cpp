@@ -367,14 +367,16 @@ void FNativeWebUIRenderer::CompositeLayers(Rml::LayerHandle Source, Rml::LayerHa
 	Rml::Span<const Rml::CompiledFilterHandle> Filters)
 {
 	Flush();
-	float BlurSigma = 0.0f;
-	for (const Rml::CompiledFilterHandle Filter : Filters)
+	TArray<FNativeWebUIFilter> CopiedFilters;
+	for (const Rml::CompiledFilterHandle Handle : Filters)
 	{
-		BlurSigma = FMath::Sqrt(FMath::Square(BlurSigma) + FMath::Square(*reinterpret_cast<const float*>(Filter)));
+		const FNativeWebUIFilter& Filter = CopiedFilters.Add_GetRef(*reinterpret_cast<const FNativeWebUIFilter*>(Handle));
+		AddToHash({ CityHash64(reinterpret_cast<const char*>(&Filter.Colors), sizeof(Filter.Colors)), FMath::AsUInt(Filter.Offset.X),
+			FMath::AsUInt(Filter.Offset.Y), FMath::AsUInt(Filter.BlurSigma), Filter.bMask, Filter.bShadow });
 	}
 
 	FColor Surroundings = FColor::Transparent;
-	if (BlurSigma > 0.0f && InverseClipped)
+	if (InverseClipped && CopiedFilters.Num() == 1 && CopiedFilters[0].BlurSigma > 0.0f && !CopiedFilters[0].bShadow)
 	{
 		// RmlUi clips a box shadow before blurring it as well as after, which leaves too little to blur next to the box. A browser
 		// only clips it after blurring.
@@ -402,15 +404,16 @@ void FNativeWebUIRenderer::CompositeLayers(Rml::LayerHandle Source, Rml::LayerHa
 		InverseClipped.Reset();
 	}
 
-	AddToHash({ 'Blnd', Source, Destination, Pack(GetRegion().Min), Pack(GetRegion().Max), Batch.bClip, FMath::AsUInt(BlurSigma) });
-	Commands.Add([Source, Destination, Region = GetRegion(), bClip = Batch.bClip, BlurSigma, Surroundings](FNativeWebUICanvas& Canvas) {
-		Canvas.Blend(Source, Destination, Region, bClip, BlurSigma, Surroundings);
+	AddToHash({ 'Blnd', Source, Destination, Pack(GetRegion().Min), Pack(GetRegion().Max), Batch.bClip });
+	Commands.Add([Source, Destination, Region = GetRegion(), bClip = Batch.bClip, Filters = MoveTemp(CopiedFilters), Surroundings](FNativeWebUICanvas& Canvas) {
+		Canvas.Blend(Source, Destination, Region, bClip, Filters, Surroundings);
 	});
 }
 
 void FNativeWebUIRenderer::PopLayer()
 {
 	Flush();
+	InverseClipped.Reset();
 	--TopLayer;
 	AddToHash({ 'Pop' });
 	Commands.Add([](FNativeWebUICanvas& Canvas) { Canvas.PopLayer(); });
@@ -425,14 +428,92 @@ Rml::TextureHandle FNativeWebUIRenderer::SaveLayerAsTexture()
 	return reinterpret_cast<Rml::TextureHandle>(Texture);
 }
 
+Rml::CompiledFilterHandle FNativeWebUIRenderer::SaveLayerAsMaskImage()
+{
+	// RmlUi blends with the mask before it saves another one.
+	Flush();
+	AddToHash({ 'Mask' });
+	Commands.Add([](FNativeWebUICanvas& Canvas) { Canvas.SaveMask(); });
+	return reinterpret_cast<Rml::CompiledFilterHandle>(new FNativeWebUIFilter{ .bMask = true });
+}
+
 Rml::CompiledFilterHandle FNativeWebUIRenderer::CompileFilter(const Rml::String& Name, const Rml::Dictionary& Parameters)
 {
-	return Name == "blur" ? reinterpret_cast<Rml::CompiledFilterHandle>(new float(Rml::Get(Parameters, "sigma", 1.0f))) : 0;
+	FNativeWebUIFilter Filter;
+	const float Value = FMath::Max(Rml::Get(Parameters, "value", 1.0f), 0.0f);
+	const float Fraction = FMath::Min(Value, 1.0f);
+	// The matrices are from the CSS Filter Effects specification.
+	const FMatrix44f Identity = FMatrix44f::Identity;
+	const FMatrix44f Gray(FPlane4f(0.213f, 0.213f, 0.213f, 0.0f), FPlane4f(0.715f, 0.715f, 0.715f, 0.0f), FPlane4f(0.072f, 0.072f, 0.072f, 0.0f),
+		FPlane4f(0.0f, 0.0f, 0.0f, 1.0f));
+	const auto ScaleAndAdd = [](float Scale, float Add) {
+		return FMatrix44f(FPlane4f(Scale, 0.0f, 0.0f, 0.0f), FPlane4f(0.0f, Scale, 0.0f, 0.0f), FPlane4f(0.0f, 0.0f, Scale, 0.0f),
+			FPlane4f(Add, Add, Add, 1.0f));
+	};
+
+	if (Name == "blur")
+	{
+		Filter.BlurSigma = Rml::Get(Parameters, "sigma", 0.0f);
+	}
+	else if (Name == "drop-shadow")
+	{
+		const Rml::Colourb Color = Rml::Get(Parameters, "color", Rml::Colourb());
+		const Rml::Vector2f Offset = Rml::Get(Parameters, "offset", Rml::Vector2f(0.0f));
+		const float Alpha = Color.alpha / 255.0f;
+		const FPlane4f None(0.0f, 0.0f, 0.0f, 0.0f);
+		Filter.Colors = FMatrix44f(None, None, None,
+			FPlane4f(Color.red / 255.0f * Alpha, Color.green / 255.0f * Alpha, Color.blue / 255.0f * Alpha, Alpha));
+		Filter.Offset = FVector2f(Offset.x, Offset.y);
+		Filter.BlurSigma = Rml::Get(Parameters, "sigma", 0.0f);
+		Filter.bShadow = true;
+	}
+	else if (Name == "brightness")
+	{
+		Filter.Colors = ScaleAndAdd(Value, 0.0f);
+	}
+	else if (Name == "contrast")
+	{
+		Filter.Colors = ScaleAndAdd(Value, 0.5f - 0.5f * Value);
+	}
+	else if (Name == "invert")
+	{
+		Filter.Colors = ScaleAndAdd(1.0f - 2.0f * Fraction, Fraction);
+	}
+	else if (Name == "opacity")
+	{
+		Filter.Colors = Identity * Fraction;
+	}
+	else if (Name == "grayscale")
+	{
+		Filter.Colors = Gray * Fraction + Identity * (1.0f - Fraction);
+	}
+	else if (Name == "saturate")
+	{
+		Filter.Colors = Gray * (1.0f - Value) + Identity * Value;
+	}
+	else if (Name == "sepia")
+	{
+		const FMatrix44f Sepia(FPlane4f(0.393f, 0.349f, 0.272f, 0.0f), FPlane4f(0.769f, 0.686f, 0.534f, 0.0f), FPlane4f(0.189f, 0.168f, 0.131f, 0.0f),
+			FPlane4f(0.0f, 0.0f, 0.0f, 1.0f));
+		Filter.Colors = Sepia * Fraction + Identity * (1.0f - Fraction);
+	}
+	else if (Name == "hue-rotate")
+	{
+		const float Angle = Rml::Get(Parameters, "value", 0.0f);
+		const FMatrix44f Turn(FPlane4f(-0.213f, 0.143f, -0.787f, 0.0f), FPlane4f(-0.715f, 0.140f, 0.715f, 0.0f), FPlane4f(0.928f, -0.283f, 0.072f, 0.0f),
+			FPlane4f(0.0f, 0.0f, 0.0f, 0.0f));
+		Filter.Colors = Gray * (1.0f - FMath::Cos(Angle)) + Identity * FMath::Cos(Angle) + Turn * FMath::Sin(Angle);
+	}
+	else
+	{
+		return 0;
+	}
+	return reinterpret_cast<Rml::CompiledFilterHandle>(new FNativeWebUIFilter(Filter));
 }
 
 void FNativeWebUIRenderer::ReleaseFilter(Rml::CompiledFilterHandle Filter)
 {
-	delete reinterpret_cast<float*>(Filter);
+	delete reinterpret_cast<FNativeWebUIFilter*>(Filter);
 }
 
 Rml::CompiledShaderHandle FNativeWebUIRenderer::CompileShader(const Rml::String& Name, const Rml::Dictionary& Parameters)

@@ -627,4 +627,72 @@ bool FNativeWebUIEffectsTest::RunTest(const FString&)
 	return true;
 }
 
+/** Filters, masks, and redrawing when one changes. The colours are what browsers draw. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIFiltersTest, "NativeWebUI.Filters",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIFiltersTest::RunTest(const FString&)
+{
+	struct FExample
+	{
+		const TCHAR* Style;
+		FColor Expected;
+	};
+	const FExample Examples[] = {
+		{ TEXT("filter: brightness(0.5)"), FColor(100, 50, 25) },
+		{ TEXT("filter: brightness(200%)"), FColor(255, 200, 100) },
+		{ TEXT("filter: contrast(0.5)"), FColor(164, 114, 89) },
+		{ TEXT("filter: grayscale(1)"), FColor(118, 118, 118) },
+		{ TEXT("filter: invert(1)"), FColor(55, 155, 205) },
+		{ TEXT("filter: opacity(0.5)"), FColor(228, 178, 153) },
+		{ TEXT("filter: saturate(2)"), FColor(255, 82, 0) },
+		{ TEXT("filter: sepia(1)"), FColor(165, 147, 114) },
+		{ TEXT("filter: hue-rotate(90deg)"), FColor(50, 146, 35) },
+		{ TEXT("filter: brightness(0.5) invert(1)"), FColor(155, 205, 230) },
+		{ TEXT("filter: invert(1) brightness(0.5)"), FColor(27, 77, 102) },
+		{ TEXT("background-color: #c8643280; filter: invert(1)"), FColor(155, 205, 230) },
+		{ TEXT("background-color: #c8643280; filter: brightness(10)"), FColor(255, 255, 255) },
+		{ TEXT("background-color: transparent; backdrop-filter: invert(1)"), FColor(0, 0, 0) },
+		{ TEXT("mask-image: linear-gradient(#00000080, #00000080)"), FColor(228, 178, 153) },
+		{ TEXT("filter: invert(1); mask-image: linear-gradient(#00000080, #00000080)"), FColor(155, 205, 230) },
+	};
+	FString Boxes;
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Examples); ++Index)
+	{
+		Boxes += FString::Printf(TEXT("<div style=\"left: %dpx; top: %dpx; %s\"/>"), Index % 8 * 50, Index / 8 * 50, Examples[Index].Style);
+	}
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #ffffff; }
+		div { display: block; position: absolute; width: 40px; height: 40px; background-color: #c86432; }
+		#shadow { left: 20px; top: 130px; filter: drop-shadow(#0000ff 10px -10px 0px); }
+		#soft { left: 100px; top: 130px; filter: drop-shadow(#000000 0px 0px 5px); }
+		#mask { left: 180px; top: 130px; mask-image: linear-gradient(to right, #000000 50%, #00000000 50%); }
+		#change { left: 260px; top: 130px; filter: invert(1); }
+		</style></head><body><div id="shadow"/><div id="soft"/><div id="mask"/><div id="change"/>)") + Boxes + TEXT("</body></rml>"));
+	const FScreenshot Screenshot(*this, Widget, TEXT("FiltersTest.png"));
+
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Examples); ++Index)
+	{
+		Screenshot.Expect(Examples[Index].Style, Index % 8 * 50 + 20, Index / 8 * 50 + 20, Examples[Index].Expected);
+	}
+	const FColor Plain(200, 100, 50);
+	Screenshot.Expect(TEXT("Element over its shadow"), 58, 131, Plain);
+	Screenshot.Expect(TEXT("Shadow"), 65, 125, FColor(0, 0, 255));
+	Screenshot.Expect(TEXT("Outside the shadow"), 65, 162, FColor::White);
+	Screenshot.Expect(TEXT("Element with a soft shadow"), 101, 150, Plain);
+	Screenshot.Expect(TEXT("Soft shadow"), 99, 150, FColor(138, 138, 138), 8);
+	Screenshot.Expect(TEXT("Shown by a mask"), 190, 150, Plain);
+	Screenshot.Expect(TEXT("Hidden by a mask"), 210, 150, FColor::White);
+	Screenshot.Expect(TEXT("Filter before a change"), 280, 150, FColor(55, 155, 205));
+
+	Widget->SetElementStyle(TEXT("change"), TEXT("filter"), TEXT("brightness(0.5)"));
+	const FScreenshot Filter(*this, Widget, TEXT("FiltersChanged.png"));
+	Filter.Expect(TEXT("Changed filter"), 280, 150, FColor(100, 50, 25));
+	Widget->SetElementStyle(TEXT("mask"), TEXT("mask-image"), TEXT("linear-gradient(to right, #00000000 50%, #000000 50%)"));
+	const FScreenshot Mask(*this, Widget, TEXT("MaskChanged.png"));
+	Mask.Expect(TEXT("Hidden by a changed mask"), 190, 150, FColor::White);
+	Mask.Expect(TEXT("Shown by a changed mask"), 210, 150, Plain);
+	return true;
+}
+
 #endif
