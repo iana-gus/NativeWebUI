@@ -22,6 +22,9 @@ struct FNativeWebUIOutput
 
 	/** True if the markup contains text for translation. */
 	bool bHasTranslations = false;
+
+	/** Something may have changed what the document shows since it was last drawn. */
+	bool bChanged = true;
 };
 
 /** Owns the process-wide RmlUi state. Game thread only. Starts on first use and stops before UObjects are torn down. */
@@ -52,6 +55,15 @@ public:
 
 	/** Belongs to the view that is loading, processing input or updating. */
 	FNativeWebUIOutput* Output = nullptr;
+
+	/** Notes that the active view's document may look different, so it must be drawn again. */
+	void MarkChanged()
+	{
+		if (Output)
+		{
+			Output->bChanged = true;
+		}
+	}
 
 	/** True while a design-time preview loads a document. Nothing sets its values, so styles made from them are often invalid. */
 	static inline bool bIsLoadingPreview = false;

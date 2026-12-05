@@ -5,6 +5,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "NativeWebUIRuntime.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 namespace
 {
@@ -23,7 +24,24 @@ void FNativeWebUIBinding::SetValue(const FString& Name, const TSharedPtr<FJsonVa
 	FEntry& Entry = Entries[ToRml(Name)];
 	Entry.Value = Value;
 	Entry.bChanged = true;
-	++Revision;
+	Entry.ChangedAt = ++Revision;
+}
+
+TOptional<TArray<FString>> FNativeWebUIBinding::GetChangesSince(uint32 SeenRevision) const
+{
+	if (UnknownChangeAt > SeenRevision)
+	{
+		return {};
+	}
+	TArray<FString> Names;
+	for (const auto& [Name, Entry] : Entries)
+	{
+		if (Entry.ChangedAt > SeenRevision)
+		{
+			Names.Add(FromRml(Name));
+		}
+	}
+	return Names;
 }
 
 TSharedPtr<FJsonValue> FNativeWebUIBinding::GetValue(const FString& Name) const
@@ -46,6 +64,7 @@ void FNativeWebUIBinding::Attach(Rml::Context& Context)
 
 void FNativeWebUIBinding::Flush(Rml::Context& Context)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.DataBinding");
 	for (auto& [Name, Entry] : Entries)
 	{
 		if (Entry.bChanged)
@@ -88,6 +107,13 @@ bool FNativeWebUIBinding::Set(void* Pointer, const Rml::Variant& NewValue)
 {
 	TSharedPtr<FJsonValue>& Value = GetSlot(Pointer);
 	++Revision;
+	// A field may write to a whole value or to part of one.
+	FEntry* Changed = nullptr;
+	for (auto& [Name, Entry] : Entries)
+	{
+		Changed = &Entry.Value == Pointer ? &Entry : Changed;
+	}
+	(Changed ? Changed->ChangedAt : UnknownChangeAt) = Revision;
 	switch (NewValue.GetType())
 	{
 	case Rml::Variant::BOOL:

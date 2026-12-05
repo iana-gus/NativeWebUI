@@ -23,6 +23,8 @@
 #include "Misc/Paths.h"
 #include "NativeWebUIBinding.h"
 #include "NativeWebUIInputConfig.h"
+#include "NativeWebUIRenderer.h"
+#include "NativeWebUIRuntime.h"
 #include "NativeWebUITextInput.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
@@ -523,6 +525,37 @@ bool FNativeWebUIScriptTest::RunTest(const FString&)
 	return true;
 }
 
+/** "valuechange" names the values that changed, so that React renders only the components that show them. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIValueChangeTest, "NativeWebUI.ValueChange",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIValueChangeTest::RunTest(const FString&)
+{
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><script>
+		const log = [];
+		const text = ui.createText("");
+		ui.getElementById("log").insertBefore(text, null);
+		ui.document.addEventListener("valuechange", event => {
+			log.push(JSON.parse(event.names).join(","));
+			text.setText(log.join(" "));
+		});
+		</script><style>body { font-family: Roboto; }</style></head><body><div id="log"/></body></rml>)"));
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Nothing changed"), Widget->GetElementMarkup(TEXT("log")), FString());
+
+	Widget->SetValue(TEXT("health"), MakeShared<FJsonValueNumber>(50));
+	Widget->SetValue(TEXT("ammo"), MakeShared<FJsonValueNumber>(10));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Both changes in one event"), Widget->GetElementMarkup(TEXT("log")), FString(TEXT("ammo,health")));
+
+	Widget->Tick(Geometry, 0, 0);
+	Widget->SetValue(TEXT("ammo"), MakeShared<FJsonValueNumber>(9));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Only the changed value"), Widget->GetElementMarkup(TEXT("log")), FString(TEXT("ammo,health ammo")));
+	return true;
+}
+
 /** A script reads a value, answers with an event, and the handler closes the widget. */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIScriptEventTest, "NativeWebUI.ScriptEvent",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
@@ -739,6 +772,63 @@ bool FNativeWebUIRedrawTest::RunTest(const FString&)
 	Widget->SetElementStyle(TEXT("clip"), TEXT("height"), TEXT("30px"));
 	const FScreenshot Clip(*this, Widget, TEXT("RedrawClip.png"));
 	Clip.Expect(TEXT("Changed clipping"), 180, 60, FColor::White);
+	return true;
+}
+
+/** A document that does not change is not recorded again, but stays on screen; changes and animations are recorded. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISkipRecordingTest, "NativeWebUI.SkipRecording",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUISkipRecordingTest::RunTest(const FString&)
+{
+	if (!TestNotNull(TEXT("RmlUi is running"), FNativeWebUIRuntime::Get()))
+	{
+		return false;
+	}
+	const FNativeWebUIRenderer& Renderer = FNativeWebUIRuntime::Get()->GetRenderer();
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #ffffff; font-family: Roboto; font-size: 20px; }
+		#box { position: absolute; left: 10px; top: 10px; width: 60px; height: 60px; background-color: #ff0000; }
+		#box.wide { width: 300px; transition: width 10s linear-in-out; }
+		#count { position: absolute; left: 10px; top: 100px; }
+		</style></head><body><div id="box"/><div id="count">{{count}}</div></body></rml>)"));
+
+	TSharedRef<SWindow> Window = SNew(SWindow)
+		.ClientSize(FVector2D(400, 200)).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false).FocusWhenFirstShown(false)[Widget];
+	FSlateApplication::Get().AddWindow(Window);
+	TArray<FColor> Pixels;
+	FIntVector Size;
+	const auto Draw = [&](int32 Frames) {
+		const uint64 Before = Renderer.GetNumRecordings();
+		for (int32 Frame = 0; Frame < Frames; ++Frame)
+		{
+			FSlateApplication::Get().TakeScreenshot(Widget, Pixels, Size);
+		}
+		return Renderer.GetNumRecordings() - Before;
+	};
+	const auto IsBlueAt = [&](int32 X, int32 Y) {
+		return Size.X >= 400 && Size.Y >= 200 && Pixels[Y * Size.X + X].B > 200 && Pixels[Y * Size.X + X].R < 50;
+	};
+
+	Draw(3);
+	TestEqual(TEXT("An unchanged document is not recorded"), Draw(3), 0ull);
+
+	Widget->SetElementStyle(TEXT("box"), TEXT("background-color"), TEXT("#0000ff"));
+	TestTrue(TEXT("A changed style is recorded"), Draw(1) > 0);
+	Draw(1); // A change is also recorded on the next frame.
+	TestEqual(TEXT("and then no more"), Draw(3), 0ull);
+	TestTrue(TEXT("The last picture stays on screen"), IsBlueAt(40, 40));
+
+	Widget->SetValue(TEXT("count"), MakeShared<FJsonValueNumber>(5));
+	TestTrue(TEXT("A changed value is recorded"), Draw(1) > 0);
+	Draw(2);
+	TestEqual(TEXT("A document is not recorded after a value change"), Draw(3), 0ull);
+
+	Widget->SetElementClass(TEXT("box"), TEXT("wide"), true);
+	Draw(1);
+	TestEqual(TEXT("A transition is recorded on every frame"), Draw(3), 3ull);
+
+	FSlateApplication::Get().DestroyWindowImmediately(Window);
 	return true;
 }
 

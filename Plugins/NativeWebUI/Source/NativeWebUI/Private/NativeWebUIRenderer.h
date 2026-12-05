@@ -20,11 +20,16 @@ public:
 	FNativeWebUIRenderer();
 	virtual ~FNativeWebUIRenderer() override;
 
-	/** Draws a context into a Slate element list and returns the highest layer used. */
+	/**
+	 * Draws a context into a Slate element list and returns the highest layer used. Unless bMayHaveChanged, or the size or a texture
+	 * changed, the context is not recorded again and Slate shows the last drawing.
+	 */
 	int32 Paint(Rml::Context& Context, const FGeometry& Geometry, FSlateWindowElementList& OutElements, int32 LayerId,
-		const FLinearColor& Tint, ESlateDrawEffect DrawEffects);
+		const FLinearColor& Tint, ESlateDrawEffect DrawEffects, bool bMayHaveChanged);
 	/** Frees what Paint keeps for a context. */
 	void Release(const Rml::Context& Context);
+	/** How many times Paint has recorded a context, for tests. */
+	uint64 GetNumRecordings() const { return NumRecordings; }
 
 	virtual Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> Vertices, Rml::Span<const int> Indices) override;
 	virtual void RenderGeometry(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, Rml::TextureHandle TextureHandle) override;
@@ -51,6 +56,8 @@ public:
 	virtual void ReleaseShader(Rml::CompiledShaderHandle Shader) override;
 
 private:
+	uint64 NumRecordings = 0;
+
 	struct FTexture;
 	struct FTarget;
 	using FCommand = TUniqueFunction<void(FNativeWebUICanvas&)>;

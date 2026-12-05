@@ -31,7 +31,10 @@ declare const ui: {
 	getElementById(id: string): NativeElement | null;
 	createElement(tag: string): NativeElement;
 	createText(text: string): NativeElement;
-	/** The whole document. It receives "valuechange" when any value has changed, and "languagechange". */
+	/**
+	 * The whole document. It receives "languagechange", and "valuechange" when values have changed. That event's "names" is a JSON
+	 * array of the changed values' names, or missing when any value may have changed, as when a form field changes part of one.
+	 */
 	readonly document: NativeElement;
 	/** Returns a JSON array that holds only the value, or null if it is not set. */
 	getValue(name: string): string | null;

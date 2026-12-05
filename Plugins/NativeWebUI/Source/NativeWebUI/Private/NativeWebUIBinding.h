@@ -25,6 +25,12 @@ public:
 	/** Changes whenever any value does. */
 	uint32 GetRevision() const { return Revision; }
 
+	/**
+	 * The names of the values that changed after a revision. Unset if any value may have changed, as when a form field changes part
+	 * of a structure.
+	 */
+	TOptional<TArray<FString>> GetChangesSince(uint32 SeenRevision) const;
+
 	/** Events sent by scripts, with an optional value each. The widget delivers them when no script is running. */
 	TArray<TPair<FString, TSharedPtr<FJsonValue>>> PendingEvents;
 
@@ -40,6 +46,8 @@ private:
 		TSharedPtr<FJsonValue> Value;
 		bool bBound = false;
 		bool bChanged = false;
+		/** The revision of its last change. */
+		uint32 ChangedAt = 0;
 	};
 
 	// Each pointer is a TSharedPtr<FJsonValue>*, either in an entry or inside its value.
@@ -51,4 +59,6 @@ private:
 	/** RmlUi keeps pointers to entries, and its names are case-sensitive; TMap offers neither. */
 	std::map<Rml::String, FEntry> Entries;
 	uint32 Revision = 0;
+	/** The last revision at which a change could not be traced to one value. */
+	uint32 UnknownChangeAt = 0;
 };

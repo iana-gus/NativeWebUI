@@ -17,6 +17,7 @@
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
 #include "NativeWebUITextInput.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 namespace
 {
@@ -114,6 +115,7 @@ public:
 				bReload = Output.bHasTranslations;
 				if (!bReload && GetContext() && Document)
 				{
+					Output.bChanged = true;
 					Document->RemoveProperty("word-break");
 					SetLineBreaks();
 					Document->DispatchEvent("languagechange", Rml::Dictionary(), false, false);
@@ -131,6 +133,58 @@ public:
 	}
 
 	Rml::Element* Find(const FString& Id) const { return GetContext() && Document ? Document->GetElementById(ToRml(Id)) : nullptr; }
+
+	/** Finds an element that is about to be changed. */
+	Rml::Element* FindToChange(const FString& Id)
+	{
+		Output.bChanged = true;
+		return Find(Id);
+	}
+
+	/** Lays out the document at a size and runs its animations, scripts and timers. Notes whether that may change the picture. */
+	void Update(const Rml::Vector2i& Size, float Scale)
+	{
+		Rml::Context* Active = GetContext();
+		if (!Active)
+		{
+			return;
+		}
+		const TGuardValue<FNativeWebUIOutput*> Guard(FNativeWebUIRuntime::Get()->Output, &Output);
+		const uint32 BindingRevision = Data->GetBinding().GetRevision();
+		// Animations, transitions, the blinking caret and smooth scrolling ask RmlUi for an update at a time, which may be now.
+		const double Now = FPlatformTime::Seconds();
+		if (Active->GetDimensions() != Size || Active->GetDensityIndependentPixelRatio() != Scale || BindingRevision != SeenBindingRevision
+			|| FontRevision != SeenFontRevision || Now >= NextUpdateTime)
+		{
+			Output.bChanged = true;
+		}
+		SeenBindingRevision = BindingRevision;
+		SeenFontRevision = FontRevision;
+		Active->SetDimensions(Size);
+		Active->SetDensityIndependentPixelRatio(Scale);
+		Data->GetBinding().Flush(*Active);
+		{
+			// Styles, layout, and the document's scripts and timers.
+			TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Update");
+			Active->Update();
+		}
+		NextUpdateTime = Now + Active->GetNextUpdateDelay();
+	}
+
+	/**
+	 * True if the picture must be recorded again. A change also records the next frame, since something a script changes during an
+	 * update is laid out by the next update.
+	 */
+	bool TakeChanged()
+	{
+		const bool bChanged = Output.bChanged || bChangedLastFrame;
+		bChangedLastFrame = Output.bChanged;
+		Output.bChanged = false;
+		return bChanged;
+	}
+
+	/** Changes when a font is loaded. */
+	static inline uint32 FontRevision = 0;
 
 	/** Presses and releases a key, for buttons that act as one. Returns true if the document used it. */
 	bool PressKey(Rml::Input::KeyIdentifier Key, int Modifiers = 0)
@@ -218,7 +272,7 @@ public:
 
 	/** Runs a context call with RmlUi's reports directed to this view. Returns false if RmlUi has stopped. */
 	template <typename FunctionType>
-	bool Process(FunctionType&& Function)
+	bool Process(FunctionType&& Function, bool bMayChange = true)
 	{
 		Rml::Context* Active = GetContext();
 		if (!Active)
@@ -226,6 +280,8 @@ public:
 			return false;
 		}
 		TGuardValue<FNativeWebUIOutput*> Guard(FNativeWebUIRuntime::Get()->Output, &Output);
+		// Input and loading may change anything.
+		Output.bChanged |= bMayChange;
 		return Function(*Active);
 	}
 
@@ -233,8 +289,12 @@ public:
 	{
 		const FVector2f Position = FVector2f(Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition())) * Geometry.Scale;
 		Process([&](Rml::Context& Active) {
-			return Active.ProcessMouseMove(FMath::FloorToInt32(Position.X), FMath::FloorToInt32(Position.Y), GetModifiers(Event));
-		});
+			const Rml::Element* Hovered = Active.GetHoverElement();
+			const bool bResult = Active.ProcessMouseMove(FMath::FloorToInt32(Position.X), FMath::FloorToInt32(Position.Y), GetModifiers(Event));
+			// Moving over the same element changes nothing, unless something is being dragged. Events that scripts receive mark changes too.
+			Output.bChanged |= Active.GetHoverElement() != Hovered || Event.GetPressedButtons().Num() > 0;
+			return bResult;
+		}, false);
 	}
 
 	bool IsInteracting() const { return GetContext() && Context->IsMouseInteracting(); }
@@ -406,6 +466,10 @@ private:
 	FLoader Loader;
 	FString Language;
 	uint16 TextRevision = 0;
+	uint32 SeenBindingRevision = 0;
+	uint32 SeenFontRevision = 0;
+	double NextUpdateTime = 0.0;
+	bool bChangedLastFrame = true;
 #if WITH_EDITOR
 	bool bIsPreview = false;
 	uint32 SeenReload = 0;
@@ -437,6 +501,7 @@ void SNativeWebUI::Construct(const FArguments& InArgs)
 
 bool SNativeWebUI::LoadDocument(const FString& Path)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.LoadDocument");
 	return View->Load([Path](Rml::Context& Context) { return Context.LoadDocument(ToRml(Path)); });
 }
 
@@ -449,6 +514,7 @@ void SNativeWebUI::ReloadDocuments()
 
 bool SNativeWebUI::LoadMarkup(const FString& Markup)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.LoadDocument");
 	return View->Load([Markup](Rml::Context& Context) { return Context.LoadDocumentFromMemory(ToRml(Markup), "inline.rml"); });
 }
 
@@ -464,7 +530,7 @@ TSharedPtr<FJsonValue> SNativeWebUI::GetValue(const FString& Name) const
 
 bool SNativeWebUI::SetElementText(const FString& ElementId, const FString& Text)
 {
-	Rml::Element* Element = View->Find(ElementId);
+	Rml::Element* Element = View->FindToChange(ElementId);
 	if (Element)
 	{
 		// A text node, unlike markup, shows "{{" as it is.
@@ -476,7 +542,7 @@ bool SNativeWebUI::SetElementText(const FString& ElementId, const FString& Text)
 
 bool SNativeWebUI::SetElementClass(const FString& ElementId, const FString& ClassName, bool bEnabled)
 {
-	Rml::Element* Element = View->Find(ElementId);
+	Rml::Element* Element = View->FindToChange(ElementId);
 	if (Element)
 	{
 		Element->SetClass(ToRml(ClassName), bEnabled);
@@ -486,7 +552,7 @@ bool SNativeWebUI::SetElementClass(const FString& ElementId, const FString& Clas
 
 bool SNativeWebUI::SetElementStyle(const FString& ElementId, const FString& Property, const FString& Value)
 {
-	Rml::Element* Element = View->Find(ElementId);
+	Rml::Element* Element = View->FindToChange(ElementId);
 	return Element && Element->SetProperty(ToRml(Property), ToRml(Value));
 }
 
@@ -511,11 +577,13 @@ TOptional<FBox2f> SNativeWebUI::GetElementBounds(const FString& ElementId) const
 bool SNativeWebUI::LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic)
 {
 	FNativeWebUIRuntime* Runtime = FNativeWebUIRuntime::Get();
+	++FView::FontRevision;
 	return Runtime && Runtime->LoadFont(Path, Family, bBold, bItalic);
 }
 
 void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, const float DeltaTime)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Tick");
 	// A handler may remove this widget.
 	const TSharedRef<SWidget> KeepAlive = AsShared();
 	const TArray<TPair<FString, TSharedPtr<FJsonValue>>> Events = MoveTemp(View->Data->GetBinding().PendingEvents);
@@ -525,18 +593,14 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 		{
 			View->Data->SetValue(Event.Key, Event.Value);
 		}
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.OnUIEvent");
 		View->OnEvent.ExecuteIfBound(Event.Key);
 	}
 
 	View->ReloadIfNeeded();
 
 	const FVector2f Size = FVector2f(Geometry.GetLocalSize()) * Geometry.Scale;
-	View->Process([&](Rml::Context& Context) {
-		Context.SetDimensions(Rml::Vector2i(FMath::Max(1, FMath::RoundToInt32(Size.X)), FMath::Max(1, FMath::RoundToInt32(Size.Y))));
-		Context.SetDensityIndependentPixelRatio(Geometry.Scale);
-		View->Data->GetBinding().Flush(Context);
-		return Context.Update();
-	});
+	View->Update(Rml::Vector2i(FMath::Max(1, FMath::RoundToInt32(Size.X)), FMath::Max(1, FMath::RoundToInt32(Size.Y))), Geometry.Scale);
 	View->TextInput->Update(SharedThis(this), Geometry);
 }
 
@@ -550,7 +614,7 @@ int32 SNativeWebUI::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, c
 	}
 	const ESlateDrawEffect Effects = ShouldBeEnabled(bParentEnabled) ? ESlateDrawEffect::None : ESlateDrawEffect::DisabledEffect;
 	return FNativeWebUIRuntime::Get()->GetRenderer().Paint(
-		*Context, Geometry, OutElements, LayerId, WidgetStyle.GetColorAndOpacityTint(), Effects);
+		*Context, Geometry, OutElements, LayerId, WidgetStyle.GetColorAndOpacityTint(), Effects, View->TakeChanged());
 }
 
 FVector2D SNativeWebUI::ComputeDesiredSize(float) const

@@ -57,7 +57,8 @@ You need:
 Then:
 
 1. Unpack the release zip into your project's `Plugins` folder, or copy `Plugins/NativeWebUI` from the source repository there.
-2. Open the project, turn on **Native Web UI** in **Edit > Plugins**, and restart the editor.
+2. Open the project, turn on **Native Web UI** in **Edit > Plugins**, and restart the editor. This also turns on **Enhanced
+   Input**, which decides the UI's keys.
 
 The plugin must live in the project's own `Plugins` folder, not the engine's.
 
@@ -129,13 +130,19 @@ The demo's HUD is `Content/UI/HUD`. `BP_HUD` shows it, and `BP_WebGameMode` uses
 
 A menu needs the mouse cursor and the keyboard or gamepad, and should usually pause the game:
 
-1. After **Add to Viewport**, call **Set Input Mode UI Only** with the Native Web UI widget as the widget to focus, and **Set Show
+1. Open it from an input action: map a key such as Escape to an action in one of your game's mapping contexts, and create the menu
+   from that action's **Started** event.
+2. After **Add to Viewport**, call **Set Input Mode UI Only** with the Native Web UI widget as the widget to focus, and **Set Show
    Mouse Cursor** to true. Call **Set Game Paused** if the game should stop.
-2. In the widget's **Navigation** settings, set every direction to **Stop**. Otherwise, at the edge of the document, the arrow
+3. In the widget's **Navigation** settings, set every direction to **Stop**. Otherwise, at the edge of the document, the arrow
    keys and D-pad move Unreal's focus to whatever widget lies in that direction.
-3. When the menu closes, call **Remove from Parent**, **Set Input Mode Game Only**, hide the cursor and unpause.
+4. Input actions stop while the menu is open in **UI Only** mode. To close it with Back, handle [`cancel`](#going-back) on its
+   first page. To close it with the key that opened it, add that action to the
+   [input asset](input.md#choosing-the-keys-and-buttons)'s **Events**, which reach the document in any mode.
+5. When the menu closes, call **Remove from Parent**, **Set Input Mode Game Only**, hide the cursor and unpause.
 
-`Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` does all of this in C++.
+`Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` does all of this in C++. [A menu in Input](input.md#a-menu) has each
+Blueprint node.
 
 ### In C++
 
@@ -346,7 +353,8 @@ The handler runs when no script is running, so it may safely remove the widget.
 
 **Send UI Event** goes the other way: it tells the document that something happened, such as the player pressing a button that
 the document should know about. Any key, gamepad button or input action can become an event this way, without C++. Movement,
-accepting and going back need no events: the widget handles them, as described in [Gamepad](#gamepad).
+accepting and going back need no events: the widget handles them, as described in [Gamepad](#gamepad). For input actions, the
+input asset's **Events** need no call at all; see below.
 
 - The event goes to the selected element, or to the document if nothing is selected, and travels up through its ancestors.
 - The innermost script listener receives it; the ones around it do not. **Send UI Event** then returns true. It returns false if
@@ -355,10 +363,10 @@ accepting and going back need no events: the widget handles them, as described i
 - Events carry no value. To send one, set it with **Set UI Value** first and read it with `useValue` or `ui.getValue`.
 - Use names of your own. A name such as `click` would look like the player's click to the document.
 
-For a fixed button, the [input asset](input.md#choosing-the-keys-and-buttons)'s **Events** list does this with no Blueprint or
-C++. For example, to switch tabs with the gamepad's shoulder buttons, map **Gamepad Right Shoulder** and **Gamepad Left Shoulder**
-to two input actions in a mapping context, and add the actions to **Events** with `nextTab` and `previousTab`. Or override **On Key Down** in the Widget Blueprint, call **Send UI Event** with
-those names, and return **Handled**; the document does not use those buttons, so they reach **On Key Down**. Then:
+For an input action, the [input asset](input.md#choosing-the-keys-and-buttons)'s **Events** list does this with no Blueprint or
+C++, whichever key the player has mapped to the action, and also in **UI Only** mode. For example, to switch tabs with the
+gamepad's shoulder buttons, map **Gamepad Right Shoulder** and **Gamepad Left Shoulder** to two input actions in a mapping context,
+and add the actions to **Events** with `nextTab` and `previousTab`. Then:
 
 ```tsx
 <div className="tabs" onNextTab={() => setTab((tab + 1) % tabs.length)} onPreviousTab={() => setTab((tab + tabs.length - 1) % tabs.length)}>
@@ -406,12 +414,13 @@ The widget only receives keys while it has Unreal's keyboard focus: see [A menu]
 ### Gamepad
 
 The widget answers the gamepad as Unreal's own widgets do. Slate's navigation config turns buttons into navigation and actions,
-and the widget responds to them:
+and the widget responds to them. While the game runs, the plugin makes that config from Enhanced Input: the keys mapped to the
+input asset's actions, for each player, so the player's own key remapping applies. The plugin's own asset maps these:
 
-| Slate gives the widget | By default from | Document does |
+| Slate gives the widget | From, in the plugin's asset | Document does |
 |---|---|---|
-| Navigation up, down, left and right | D-pad, left stick | Selects the nearest element in that direction. A selected slider moves instead. A selected text field is left, since a gamepad has no use for its cursor |
-| **Accept** | The platform's accept button: the bottom face button (A, Cross) on most platforms | Clicks the selected element, as Enter does |
+| Navigation up, down, left and right | Arrow keys, D-pad, left stick | Selects the nearest element in that direction. A selected slider moves instead. A selected text field is left, since a gamepad has no use for its cursor |
+| **Accept** | Enter, Space, and the platform's accept button: the bottom face button (A, Cross) on most platforms | Clicks the selected element, as Enter does |
 | **Back** | The platform's back button, and Escape | Sends a [`cancel` event](#going-back) to the selected element |
 
 Slate handles the stick's dead zone and repeats a direction while it is held. When the document has nothing in that direction, the
@@ -419,8 +428,9 @@ widget's **Navigation** rules decide, as for any widget: **Stop** keeps the sele
 moves Unreal's focus to the next widget in that direction. Buttons the document does not use, such as the shoulder buttons, go on
 to the Widget Blueprint's **On Key Down** and then to the game.
 
-To change which keys and buttons do what, make a **Native Web UI Input** data asset and choose it in **Project Settings > Plugins >
-Native Web UI**, or on one widget. Its **Events** list makes other buttons send named events to the document. See
+To change which keys and buttons do what, map them to the actions in a mapping context of your own, and make a **Native Web UI
+Input** data asset that names it. Choose the asset in **Project Settings > Plugins > Native Web UI**, or on one widget. Its
+**Events** list makes other input actions send named events to the document. See
 [Choosing the keys and buttons](input.md#choosing-the-keys-and-buttons).
 
 ### Selection and navigation
@@ -433,7 +443,7 @@ Native Web UI**, or on one widget. Its **Events** list makes other buttons send 
 
 ### Going back
 
-Escape and the gamepad's back button send a `cancel` event to the selected element, which travels up to its ancestors. Only the
+The **Back** keys, Escape and the gamepad's back button by default, send a `cancel` event to the selected element, which travels up to its ancestors. Only the
 innermost handler receives it, and then the button goes no further. In React, use `onCancel`:
 
 ```tsx
@@ -542,8 +552,8 @@ Components create RmlUi elements, so tag names and styles are those of [markup](
 | `onSubmit` | A form was sent |
 | `onScroll` | An element scrolled |
 | `onDragStart`, `onDrag`, `onDragEnd` | Dragging |
-| `onCancel` | Escape or the gamepad's back button. Only the innermost handler is called |
-| `onNextTab`, or any other name | The game called **Send UI Event** with that name, here `nextTab`. Only the innermost handler is called. See [Events from the game](#events-from-the-game) |
+| `onCancel` | A **Back** key: Escape or the gamepad's back button by default. Only the innermost handler is called |
+| `onNextTab`, or any other name | An input action in the input asset's **Events**, or the game's **Send UI Event**, sent that name, here `nextTab`. Only the innermost handler is called. See [Events from the game](#events-from-the-game) |
 
 The event is a plain object: `type`, plus what RmlUi reports, such as `mouse_x`, `mouse_y`, `button`, `ctrl_key` and
 `key_identifier` (a number from RmlUi's key list). It has no `preventDefault` or `stopPropagation`.
@@ -562,7 +572,9 @@ sendEvent("heal", 25);
 ```
 
 - `useValue(name, fallback)` returns the value the game set with **Set UI Value**, or the fallback until it does, and renders the
-  component again when the value changes. Structure members lose their spaces: `Item Name` is `itemName`.
+  component again when the value changes. Only components that read a value render again, so read each value in the component that
+  shows it: an `Ammo` component that reads `ammo`, rather than one component that reads every value. Structure members lose their
+  spaces: `Item Name` is `itemName`.
 - `sendEvent(name, value)` calls **On UI Event**. The value is optional and can be any JSON value: a number, text, true or false,
   a list or an object. Write structure members by their exact Unreal names: `sendEvent("buy", { "Item Name": "Sword" })`.
 
@@ -645,10 +657,10 @@ Besides those listed for [React](#events), scripts can listen for:
 
 | Event | Sent to | When |
 |---|---|---|
-| `valuechange` | `ui.document` | The game or a field changed any value |
+| `valuechange` | `ui.document` | The game or a field changed values. `event.names` is a JSON array of their names, such as `["ammo"]`, or missing when any value may have changed |
 | `languagechange` | `ui.document` | The player's language changed |
-| `cancel` | The selected element | Escape or the gamepad's back button. Only the innermost listener receives it |
-| Any name | The selected element, or the document | The game called **Send UI Event**. Only the innermost listener receives it. Names are not case-sensitive |
+| `cancel` | The selected element | A **Back** key: Escape or the gamepad's back button by default. Only the innermost listener receives it |
+| Any name | The selected element, or the document | An input action in the input asset's **Events**, or the game's **Send UI Event**. Only the innermost listener receives it. Names are not case-sensitive |
 | `animationend`, `transitionend` | The element | A stylesheet animation or transition finished |
 | `textinput` | A text field | The player typed |
 | `tabchange` | A `tabset` | Another tab was chosen |
@@ -732,6 +744,8 @@ Markup, stylesheets, scripts, fonts and image files are not assets, so the cooke
    else refers to them.
 3. Make sure the built `.js` files of your React components exist and are up to date. Compiling the project builds them.
 
+The input asset chosen in Project Settings, and the actions and mapping context it uses, are cooked automatically.
+
 The plugin's own `Base.rcss` and the built-in fonts are included automatically. Packaging needs Visual Studio, because Unreal
 compiles the plugin into the game; the plugin must be turned on in **Edit > Plugins** for that to happen.
 
@@ -740,8 +754,10 @@ available in them.
 
 ## Performance
 
-- **A screen that does not change costs almost nothing.** The widget records what it would draw and compares it with the last
-  frame; if nothing changed, nothing is drawn again, and Slate shows the finished texture.
+- **A screen that does not change costs almost nothing.** The widget only records what the document draws after something that
+  may change it: a value, input, a script, an element changed from Blueprint, a new size, or an animation. Otherwise Slate shows
+  the finished texture again. For the demo's HUD, painting then takes about 1 to 5 microseconds on the game thread of a desktop PC,
+  and recording 15 to 40 microseconds in the frames that need it. Moving the mouse only counts when it moves onto another element.
 - **Anything that moves is drawn every frame**: animations, transitions, a value that changes every frame, or a blinking text
   cursor. Avoid endless animations on screens that are always visible.
 - **Each widget has a texture as large as itself.** A full-screen widget at 4K holds about 33 MB.
@@ -750,6 +766,34 @@ available in them.
 - **Each document with React** takes about 8 ms and 1.4 MB to start on a desktop PC. Plain markup needs no JavaScript engine at
   all. Keep long-lived screens loaded rather than creating them again.
 - **Scripts run on the game thread.** Heavy work in a script, or one that never ends, delays the frame.
+- **React renders in an interpreter**, as QuickJS has no JIT. In the demo's HUD, changing two values every frame costs the widget
+  about 0.47 ms of the game thread per frame, most of it React rendering the components that show them. The same HUD written in
+  markup with `{{value}}` and `data-style-width` costs about 0.11 ms, since it runs no script. Set values only when they change, keep
+  the components that read often-changing values small, and show values that change every frame, such as a timer or ammo, with
+  markup.
+
+### Measuring
+
+Record a trace with [Unreal Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine):
+start the game with `-trace=cpu,frame`, or run `Trace.Start` in its console, then open the `.utrace` file in Unreal Insights. In
+**Timing Insights**, type `NativeWebUI` in the **Timers** filter. The plugin's work appears under these names:
+
+| Timer | Thread | What it measures |
+|---|---|---|
+| `NativeWebUI.LoadDocument` | Game | Loading markup and stylesheets, and running its scripts for the first time |
+| `NativeWebUI.Tick` | Game | All of one widget's work in Slate's tick, including the three below |
+| `NativeWebUI.OnUIEvent` | Game | Your **On UI Event** handler |
+| `NativeWebUI.DataBinding` | Game | Applying values set with **Set UI Value** to the document |
+| `NativeWebUI.Update` | Game | Styles, layout, and the document's scripts and timers |
+| `NativeWebUI.Script.Update`, `NativeWebUI.Script.Call`, `NativeWebUI.Script.Run` | Game | JavaScript: timers and value changes, event handlers, and running a script file |
+| `NativeWebUI.Native.setStyle`, `NativeWebUI.Native.setText` and the like | Game | A script's calls into the document. A script timer's own time, without these, is JavaScript running in QuickJS |
+| `NativeWebUI.Paint` | Game | Painting the widget, including `NativeWebUI.Record` |
+| `NativeWebUI.Record` | Game | Recording what the document draws, which only runs after something may have changed it |
+| `NativeWebUI.RenderThread` | Render | Preparing the GPU work, which only runs when the drawing changed |
+
+For the GPU, run `ProfileGPU` in the console in a frame where the document changes, and look for the passes named `NativeWebUI`.
+A [RenderDoc](https://renderdoc.org) capture shows each draw: start the game with `-AttachRenderDoc` and run
+`renderdoc.CaptureFrame`. The capture only contains the document's drawing if the document changed in that frame.
 
 ## Troubleshooting
 
@@ -763,11 +807,13 @@ available in them.
 | `{{name}}` shows nothing | The name's case, and whether the game set it. Member names of structures lose their spaces |
 | A warning about `width: px` or a missing value when the document loads | A value used in a style was not set yet. Set it in **On Initialized** |
 | Clicks do not reach the game | An element covers the screen. Give `body` `pointer-events: none` |
+| The screen shows an old picture until the mouse moves or a value changes | A change the plugin does not notice. Run `NativeWebUI.RecordEveryFrame 1` in the console: if that fixes it, please report it |
 | The arrow keys leave the menu | Set the widget's navigation to **Stop** |
 | No keyboard input | The widget does not have Unreal's focus. Use **Set Input Mode UI Only** with the widget |
 | The gamepad does nothing | The widget does not have Unreal's focus. Use **Set Input Mode UI Only** with the widget |
 | The D-pad leaves the menu | Set the widget's navigation to **Stop** |
-| A script does not react to a key | Only the keys listed under [Keyboard](#keyboard) reach the document. Send other keys with **Send UI Event** |
+| A script does not react to a key | Only the keys listed under [Keyboard](#keyboard) reach the document. Add an input action for the others to the input asset's **Events**, or send them with **Send UI Event** |
+| A key mapped in Enhanced Input does nothing in the UI | See [Troubleshooting in Input](input.md#troubleshooting) |
 | A React component does not update | A warning in the Output Log from the build. The last working version stays in use until it builds |
 | The game works in the editor but the UI is empty when packaged | The UI folder is not in **Additional Non-Asset Directories to Package** |
 | A packaged Blueprint game does not start: module not found | The plugin was not turned on in **Edit > Plugins**, so it was left out of the game |

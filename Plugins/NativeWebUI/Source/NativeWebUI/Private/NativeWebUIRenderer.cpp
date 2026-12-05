@@ -4,6 +4,7 @@
 
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "HAL/IConsoleManager.h"
 #include "Hash/CityHash.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
@@ -11,6 +12,7 @@
 #include "Misc/Paths.h"
 #include "NativeWebUIMesh.h"
 #include "NativeWebUIRuntime.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "RenderGraphBuilder.h"
 #include "Rendering/DrawElements.h"
 #include "RenderingThread.h"
@@ -63,14 +65,26 @@ struct FNativeWebUIRenderer::FTarget
 	TStrongObjectPtr<UTextureRenderTarget2D> Texture;
 	FSlateBrush Brush;
 	uint64 DrawnHash = 0;
+
+	/** What the last recording was made with. */
+	FIntPoint RecordedSize = FIntPoint(-1, -1);
+	const FTextureRenderTargetResource* RecordedResource = nullptr;
+	uint64 RecordedResourceVersion = 0;
 };
+
+namespace
+{
+	TAutoConsoleVariable<bool> CVarRecordEveryFrame(TEXT("NativeWebUI.RecordEveryFrame"), false,
+		TEXT("Records every document every frame, even when nothing in it changed. To check whether a screen that does not update is caused by skipping."));
+}
 
 FNativeWebUIRenderer::FNativeWebUIRenderer() = default;
 FNativeWebUIRenderer::~FNativeWebUIRenderer() = default;
 
 int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geometry, FSlateWindowElementList& OutElements, int32 LayerId,
-	const FLinearColor& Tint, ESlateDrawEffect DrawEffects)
+	const FLinearColor& Tint, ESlateDrawEffect DrawEffects, bool bMayHaveChanged)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Paint");
 	const FIntPoint Size(Context.GetDimensions().x, Context.GetDimensions().y);
 	TUniquePtr<FTarget>& Target = Targets.FindOrAdd(&Context);
 	if (!Target)
@@ -78,17 +92,29 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 		Target = MakeUnique<FTarget>();
 	}
 	Target->Texture->ResizeTarget(Size.X, Size.Y);
-
-	PaintedContext = &Context;
-	Context.Render();
-	Flush();
-	PaintedContext = nullptr;
-
 	FTextureRenderTargetResource* Resource = Target->Texture->GameThread_GetRenderTargetResource();
-	AddToHash({ Pack(Size), reinterpret_cast<uint64>(Resource), ResourceVersion,
-		CityHash64(reinterpret_cast<const char*>(Vertices.GetData()), Vertices.NumBytes()),
-		CityHash64(reinterpret_cast<const char*>(Indices.GetData()), Indices.NumBytes()) });
-	if (RecordingHash != Target->DrawnHash)
+
+	// Recording costs time on every frame, so it is skipped while nothing that affects the picture changed.
+	const bool bRecord = bMayHaveChanged || CVarRecordEveryFrame.GetValueOnGameThread() || Target->RecordedSize != Size
+		|| Target->RecordedResource != Resource || Target->RecordedResourceVersion != ResourceVersion;
+	if (bRecord)
+	{
+		// RmlUi's draw calls, recorded for the render thread.
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Record");
+		++NumRecordings;
+		PaintedContext = &Context;
+		Context.Render();
+		Flush();
+		PaintedContext = nullptr;
+		Target->RecordedSize = Size;
+		Target->RecordedResource = Resource;
+		Target->RecordedResourceVersion = ResourceVersion;
+
+		AddToHash({ Pack(Size), reinterpret_cast<uint64>(Resource), ResourceVersion,
+			CityHash64(reinterpret_cast<const char*>(Vertices.GetData()), Vertices.NumBytes()),
+			CityHash64(reinterpret_cast<const char*>(Indices.GetData()), Indices.NumBytes()) });
+	}
+	if (bRecord && RecordingHash != Target->DrawnHash)
 	{
 		Target->DrawnHash = RecordingHash;
 		ENQUEUE_RENDER_COMMAND(NativeWebUIPaint)(
@@ -96,6 +122,7 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 			{
 				// A new texture is cleared when the scene next renders, which would erase this drawing. Nothing draws it again
 				// until the document changes, so clear it now instead.
+				TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.RenderThread");
 				Resource->FlushDeferredResourceUpdate(RHICmdList);
 				FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("NativeWebUI"));
 				FNativeWebUICanvas Canvas(GraphBuilder, Size, Vertices, Indices);

@@ -8,7 +8,8 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 |---|---|---|
 | `SNativeWebUI` | `Plugins/NativeWebUI/Source/NativeWebUI` | Slate widget: one document, its input and its element API |
 | `UNativeWebUIWidget` | same | UMG and Blueprint wrapper |
-| `UNativeWebUIInputConfig`, `UNativeWebUISettings` | same | Data asset of the Enhanced Input actions for navigation, accept, back and named events, with a mapping context, and the project setting that chooses one. `UNativeWebUIInputSubsystem`, a private local player subsystem, adds the mapping context to each player and makes the actions' keys, as Enhanced Input maps them, the player's Slate navigation config. The editor module adds the project's asset to the cook |
+| `UNativeWebUIInputConfig`, `UNativeWebUISettings` | same | Data asset of the Enhanced Input actions for navigation, accept, back and named events, with a mapping context, and the project setting that chooses one. `UNativeWebUIInputSubsystem`, a private local player subsystem, adds the mapping context to each player and makes the actions' keys, as Enhanced Input maps them, the player's Slate navigation config, and updates it when Enhanced Input rebuilds the player's mappings |
+| Input assets | `Plugins/NativeWebUI/Content/Input` | The default input asset `DA_NativeWebUIInput`, its actions `IA_UI*` and its mapping context `IMC_NativeWebUI` |
 | `FNativeWebUIRenderer` | same, private | Records what RmlUi draws and gives Slate the finished texture |
 | `FNativeWebUIMesh` | same, private | Smooths curved outlines, since documents are drawn without multisampling |
 | `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread. Its shaders are in `Plugins/NativeWebUI/Shaders` |
@@ -20,8 +21,8 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `native-web-ui` | `Plugins/NativeWebUI/React` | TypeScript package that lets React create and change RmlUi elements |
 | `QuickJSLibrary` | `Plugins/NativeWebUI/Source/QuickJSLibrary` | Unmodified QuickJS-ng source |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source, compiled by Unreal's build tool |
-| `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists and creates markup, stylesheets, React components and scripts in the Content Browser, reloads them when saved, and creates Widget Blueprints from markup |
-| `NativeWebUIDemo` | `Source/NativeWebUIDemo` | Demo game and its end-to-end test |
+| `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists and creates markup, stylesheets, React components and scripts in the Content Browser, reloads them when saved, and creates Widget Blueprints from markup. Also adds the input asset chosen in Project Settings to the cook, which runs as a commandlet |
+| `NativeWebUIDemo` | `Source/NativeWebUIDemo` | Demo game and its end-to-end test. Its pause key is the Enhanced Input action `Content/Input/IA_Pause` |
 
 ## Decisions
 
@@ -34,19 +35,34 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 - **Each document is drawn to a texture, which Slate shows like any image.** Gradients, shadows and rounded clipping need
   shaders and layers of their own, while clipping, fading and rotating the widget stay Slate's job. The cost is a texture
   as large as the widget.
-- **A document is only drawn again when something in it changes.** The renderer compares a hash of everything that would be drawn
-  with the last one. Anything new that affects the picture must be added to that hash, or the screen will show an old picture.
+- **A document is only recorded and drawn again when something in it changes.** Recording costs time on the game thread, so the
+  view notes what may change the picture: input, loading, scripts, element changes, values, a new size or density, a new font, a
+  language change, the text input method, and the times RmlUi asks to be updated for animations, transitions, the caret and
+  scrolling. A change is also recorded on the next frame, as a script that changes the document during an update is laid out by the
+  next one. The renderer also records again when the size or a texture changes, and then compares a hash of everything that would
+  be drawn with the last one, so a recording that comes out the same draws nothing. Anything new that can change the picture must
+  mark the view changed (`FNativeWebUIRuntime::MarkChanged` or `FNativeWebUIOutput::bChanged`) and, if it is not in the
+  vertices, be added to the hash. `NativeWebUI.RecordEveryFrame 1` turns the skipping off to check for a missed change.
 - **Documents are drawn in premultiplied sRGB.** Browsers blend in sRGB. The finished texture has straight alpha, as Slate expects.
 - **Shaders have their own module.** Unreal needs it before the engine starts, which is too early for the rest of the plugin.
 - **Box shadows are corrected while recording.** RmlUi clips a shadow before blurring it, which leaves it too faint.
 - **QuickJS-ng is the JavaScript engine.** It is small and needs no JIT, which consoles and iOS forbid. Animations
   should therefore run in stylesheets rather than JavaScript.
+- **Components use React, not a lighter framework.** Measured on the demo's HUD with two values changing every frame, React's
+  render costs about 0.32 ms of QuickJS time per frame, Preact about 0.20 ms, and markup data binding none (widget totals 0.47, 0.34
+  and 0.11 ms). Preact would also load faster, about 3 ms instead of 13. React was kept. Values that change
+  every frame are better shown with markup data binding, which neither framework can match.
 - **Each document has its own JavaScript engine.** Documents cannot affect each other, and closing one frees everything. The
   cost is about 8 ms and 1.4 MB for each document that uses React (desktop PC, Development build). Sharing an engine is
   possible if games need many at once.
 - **Translated text is written as `NSLOCTEXT`.** Unreal's own tools find it in markup and components, so no custom ones are needed.
 - **A language change only reloads markup that contains translated text.** Otherwise scripts receive `languagechange`, so React
   keeps its state.
+- **Menu keys come from Enhanced Input.** The input asset names actions, not keys, and the plugin asks Enhanced Input which keys
+  each player has mapped to them. Players' key remapping and the game's own mapping contexts then apply to menus, with no remapping
+  system of the plugin's own. The keys become Slate's navigation config, because Slate, not Enhanced Input, delivers keys to
+  focused widgets, including in **UI Only** mode where input actions do not run. The actions' triggers and modifiers are therefore
+  ignored. The UI's actions do not consume input, so they never hide a game mapping of the same key.
 - **Scripts are built ahead of time.** Node.js is only a development tool. The built files are committed, so the project runs
   without it.
 

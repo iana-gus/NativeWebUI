@@ -6,6 +6,7 @@
 #include "NativeWebUIBinding.h"
 #include "NativeWebUIRuntime.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -115,6 +116,9 @@ FNativeWebUIScript::~FNativeWebUIScript()
 
 void FNativeWebUIScript::Run(const Rml::String& Source, const Rml::String& Path)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Script.Run");
+	// Scripts can change anything in the document.
+	FNativeWebUIRuntime::Get()->MarkChanged();
 	++Depth;
 	const JSValue Result = JS_Eval(Context, Source.c_str(), Source.size(), Path.c_str(), JS_EVAL_TYPE_GLOBAL);
 	--Depth;
@@ -123,12 +127,26 @@ void FNativeWebUIScript::Run(const Rml::String& Source, const Rml::String& Path)
 
 void FNativeWebUIScript::Update()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Script.Update");
 	Rml::Vector<Rml::ElementPtr>().swap(Removed);
 
 	if (SeenRevision != Data->GetBinding().GetRevision())
 	{
+		// Names the values that changed, so that only what shows them renders again.
+		Rml::Dictionary Parameters;
+		if (const TOptional<TArray<FString>> Names = Data->GetBinding().GetChangesSince(SeenRevision))
+		{
+			TArray<TSharedPtr<FJsonValue>> Array;
+			for (const FString& Name : *Names)
+			{
+				Array.Add(MakeShared<FJsonValueString>(Name));
+			}
+			FString Json;
+			FJsonSerializer::Serialize(Array, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json));
+			Parameters["names"] = ToRml(Json);
+		}
 		SeenRevision = Data->GetBinding().GetRevision();
-		Document.DispatchEvent("valuechange", Rml::Dictionary(), false, false);
+		Document.DispatchEvent("valuechange", Parameters, false, false);
 	}
 
 	const double Now = FPlatformTime::Seconds();
@@ -210,20 +228,25 @@ void FNativeWebUIScript::AddFunctions()
 
 	const JSValue Ui = JS_NewObject(Context);
 	AddFunction(Ui, "getElementById", 1, [](JSContext* Js, JSValueConst, int, JSValueConst* Args) {
+		// Shows how much of a script's time is spent in RmlUi.
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.getElementById");
 		FNativeWebUIScript& Script = Get(Js);
 		Rml::Element* Element = Script.Document.GetElementById(Script.ToString(Args[0]));
 		return Element ? Script.NewNode(*Element) : JS_NULL;
 	});
 	AddFunction(Ui, "createElement", 1, [](JSContext* Js, JSValueConst, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.createElement");
 		FNativeWebUIScript& Script = Get(Js);
 		return Script.NewNode(Script.Document.CreateElement(Script.ToString(Args[0])));
 	});
 	AddFunction(Ui, "createText", 1, [](JSContext* Js, JSValueConst, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.createText");
 		FNativeWebUIScript& Script = Get(Js);
 		return Script.NewNode(Script.Document.CreateTextNode(Script.ToString(Args[0])));
 	});
 	// Values cross over as JSON arrays with one item, because Unreal only reads and writes JSON inside an array or object.
 	AddFunction(Ui, "getValue", 1, [](JSContext* Js, JSValueConst, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.getValue");
 		FNativeWebUIScript& Script = Get(Js);
 		const TSharedPtr<FJsonValue> Value = Script.Data->GetValue(FromRml(Script.ToString(Args[0])));
 		if (!Value)
@@ -235,6 +258,7 @@ void FNativeWebUIScript::AddFunctions()
 		return JS_NewString(Js, ToRml(Json).c_str());
 	});
 	AddFunction(Ui, "sendEvent", 2, [](JSContext* Js, JSValueConst, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.sendEvent");
 		FNativeWebUIScript& Script = Get(Js);
 		TArray<TSharedPtr<FJsonValue>> Values;
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FromRml(Script.ToString(Args[1]))), Values))
@@ -258,6 +282,7 @@ void FNativeWebUIScript::AddFunctions()
 
 	const JSValue Element = JS_NewObject(Context);
 	AddFunction(Element, "setAttribute", 2, [](JSContext* Js, JSValueConst This, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.setAttribute");
 		FNativeWebUIScript& Script = Get(Js);
 		FNode* Node = Script.GetNode(This);
 		if (!Node)
@@ -275,6 +300,7 @@ void FNativeWebUIScript::AddFunctions()
 		return JS_UNDEFINED;
 	});
 	AddFunction(Element, "setStyle", 2, [](JSContext* Js, JSValueConst This, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.setStyle");
 		FNativeWebUIScript& Script = Get(Js);
 		FNode* Node = Script.GetNode(This);
 		if (!Node)
@@ -292,6 +318,7 @@ void FNativeWebUIScript::AddFunctions()
 		return JS_UNDEFINED;
 	});
 	AddFunction(Element, "setText", 1, [](JSContext* Js, JSValueConst This, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.setText");
 		FNativeWebUIScript& Script = Get(Js);
 		FNode* Node = Script.GetNode(This);
 		if (!Node)
@@ -306,8 +333,12 @@ void FNativeWebUIScript::AddFunctions()
 		Text->SetText(Script.ToString(Args[0]));
 		return JS_UNDEFINED;
 	});
-	AddFunction(Element, "insertBefore", 2, [](JSContext* Js, JSValueConst This, int, JSValueConst* Args) { return Get(Js).InsertBefore(This, Args[0], Args[1]); });
+	AddFunction(Element, "insertBefore", 2, [](JSContext* Js, JSValueConst This, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.insertBefore");
+		return Get(Js).InsertBefore(This, Args[0], Args[1]);
+	});
 	AddFunction(Element, "remove", 0, [](JSContext* Js, JSValueConst This, int, JSValueConst*) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.remove");
 		FNativeWebUIScript& Script = Get(Js);
 		FNode* Node = Script.GetNode(This);
 		if (!Node)
@@ -322,6 +353,7 @@ void FNativeWebUIScript::AddFunctions()
 		return JS_UNDEFINED;
 	});
 	AddFunction(Element, "focus", 0, [](JSContext* Js, JSValueConst This, int, JSValueConst*) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.focus");
 		FNode* Node = Get(Js).GetNode(This);
 		if (!Node)
 		{
@@ -331,6 +363,7 @@ void FNativeWebUIScript::AddFunctions()
 		return JS_UNDEFINED;
 	});
 	AddFunction(Element, "addEventListener", 2, [](JSContext* Js, JSValueConst This, int, JSValueConst* Args) {
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Native.addEventListener");
 		FNativeWebUIScript& Script = Get(Js);
 		FNode* Node = Script.GetNode(This);
 		if (!Node)
@@ -434,6 +467,8 @@ void FNativeWebUIScript::RemoveTimer(int32 Id)
 
 void FNativeWebUIScript::Call(JSValueConst Function, int32 NumArguments, JSValueConst* Arguments)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Script.Call");
+	FNativeWebUIRuntime::Get()->MarkChanged();
 	++Depth;
 	const JSValue Result = JS_Call(Context, Function, JS_UNDEFINED, NumArguments, Arguments);
 	--Depth;

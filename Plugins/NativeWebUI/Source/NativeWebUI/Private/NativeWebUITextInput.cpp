@@ -173,6 +173,7 @@ void FNativeWebUITextInput::SetSelectionRange(const uint32 Begin, const uint32 L
 	if (Field)
 	{
 		const TGuardValue<FNativeWebUIOutput*> Guard(FNativeWebUIRuntime::Get()->Output, &Output);
+		Output.bChanged = true;
 		const FString Text = GetText();
 		Field->SetSelectionRange(ToCharacters(Text, Begin), ToCharacters(Text, Begin + Length));
 		Remember();
@@ -187,6 +188,7 @@ void FNativeWebUITextInput::SetTextInRange(const uint32 Begin, const uint32 Leng
 	}
 	// Handled like typing, so that the field's length limit applies and the change reaches scripts and the game.
 	const TGuardValue<FNativeWebUIOutput*> Guard(FNativeWebUIRuntime::Get()->Output, &Output);
+	Output.bChanged = true;
 	SetSelectionRange(Begin, Length, ECaretPosition::Ending);
 	if (!Text.IsEmpty())
 	{
@@ -249,6 +251,7 @@ void FNativeWebUITextInput::ShowComposition()
 {
 	if (Field)
 	{
+		Output.bChanged = true;
 		const FString Text = GetText();
 		Field->SetCompositionRange(ToCharacters(Text, CompositionBegin), ToCharacters(Text, CompositionBegin + CompositionLength));
 	}

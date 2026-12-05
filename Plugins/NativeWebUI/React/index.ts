@@ -207,12 +207,34 @@ export function render(node: ReactNode, id: string) {
 }
 
 const values = new Map<string, { json: string | null; value: unknown }>();
-const subscribers = new Set<() => void>();
-ui.document.addEventListener("valuechange", () => subscribers.forEach(notify => notify()));
+/** The components to tell when a value changes, by its name. */
+const subscribers = new Map<string, Set<() => void>>();
+/** One subscribe function for each name, so that React does not subscribe again on every render. */
+const subscribeFunctions = new Map<string, (callback: () => void) => () => void>();
 
-function subscribe(callback: () => void) {
-	subscribers.add(callback);
-	return () => void subscribers.delete(callback);
+ui.document.addEventListener("valuechange", event => {
+	// Without names, any value may have changed.
+	const names: string[] = typeof event.names === "string" ? JSON.parse(event.names) : [...subscribers.keys()];
+	for (const name of names) {
+		subscribers.get(name)?.forEach(notify => notify());
+	}
+});
+
+function getSubscribe(name: string) {
+	let subscribe = subscribeFunctions.get(name);
+	if (!subscribe) {
+		subscribe = (callback: () => void) => {
+			let callbacks = subscribers.get(name);
+			if (!callbacks) {
+				callbacks = new Set();
+				subscribers.set(name, callbacks);
+			}
+			callbacks.add(callback);
+			return () => void callbacks.delete(callback);
+		};
+		subscribeFunctions.set(name, subscribe);
+	}
+	return subscribe;
 }
 
 /** Returns the same object until the value changes, as React requires. */
@@ -233,9 +255,12 @@ function removeSpacesFromNames(_key: string, value: any) {
 		: value;
 }
 
-/** Reads a value set by the game, and renders again when it changes. Returns the fallback until the game sets it. */
+/**
+ * Reads a value set by the game, and renders again when it changes. Returns the fallback until the game sets it. Only components
+ * that read a value render again when it changes, so read each value in the component that shows it.
+ */
 export function useValue<T>(name: string, fallback: T): T {
-	return (useSyncExternalStore(subscribe, () => readValue(name)) as T | null) ?? fallback;
+	return (useSyncExternalStore(getSubscribe(name), () => readValue(name)) as T | null) ?? fallback;
 }
 
 /** Calls On UI Event in the game, which can read the value with Get UI Value and the event's name. */

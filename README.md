@@ -14,13 +14,16 @@ the mouse, keyboard and gamepad.
 1. Open `NativeWebUI.uproject` with Unreal Engine 5.8 and let it compile the modules.
 2. Press Play to see an example HUD. Its React component, `Content/UI/HUD/HUD.tsx`, lists the values a game can set; those
    not set show sample data. `HUD.rcss` holds its styles.
-3. Press P, or the gamepad's menu button, for the pause menu in `Content/UI/PauseMenu`.
+3. Press P, or the gamepad's menu button, for the pause menu in `Content/UI/PauseMenu`. Press it again to close the menu. The keys
+   are Enhanced Input mappings in `Content/Input/IMC_Game`. Escape works too, but in Play in Editor it stops the game, so press
+   Shift+Escape there.
 
 ## Use it in a project
 
 1. Unpack the release zip into your project's `Plugins` folder and open the project. To use the latest source instead, copy
    `Plugins/NativeWebUI` there.
-2. Turn on **Native Web UI** in **Edit > Plugins** and restart the editor.
+2. Turn on **Native Web UI** in **Edit > Plugins** and restart the editor. This also turns on **Enhanced Input**, which the
+   plugin uses for menu keys.
 3. In the Content Browser, right-click in a folder and choose **Web UI > UI Markup**. Write something like the example below.
 4. Right-click the file and choose **Create Widget Blueprint**.
 5. Show it like any other widget, with **Create Widget** and **Add to Viewport**.
@@ -115,11 +118,14 @@ For menus, which need the keyboard and gamepad as well as the mouse:
 - Arrow keys, the D-pad and the left stick move between buttons, and the gamepad's accept button clicks, as with Unreal's own
   widgets. `Base.rcss` makes buttons and form fields selectable; give other elements `tab-index: auto; nav: auto`.
 - `onCancel` runs on Escape or the gamepad's back button.
-- Which keys and buttons navigate, accept and go back comes from Enhanced Input, so players' key remapping applies to menus. A
-  data asset names the input actions, for the whole game or one widget. Its **Events** list sends other actions to the document:
-  a shoulder button's action can send `nextTab`, handled with `onNextTab`. The game can also call **Send UI Event**.
-- Show the mouse cursor and focus the widget when the menu opens. Set its navigation to **Stop**, or the arrow keys can leave it.
-  `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` shows how.
+- These keys come from Enhanced Input, so the game's key remapping applies to menus too. A data asset names the input actions for
+  accept, back and moving the selection, with a mapping context of keys for them; the plugin's own asset has Unreal's usual keys.
+  Choose another in **Project Settings > Plugins > Native Web UI**, or on one widget.
+- The asset's **Events** list sends other input actions to the document, even while the menu blocks the game's input: a shoulder
+  button's action can send `nextTab`, handled with `onNextTab`. The game can also call **Send UI Event**.
+- Open the menu from an input action, show the mouse cursor and focus the widget. Set its navigation to **Stop**, or the arrow
+  keys can leave it. `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` shows how, and [input](docs/input.md) has the steps
+  with Blueprints only.
 
 For a script without React, choose **Web UI > UI Script** instead. Do not edit or create a `.js` file that has the same name as a
 component beside it: building the component replaces it.
@@ -174,6 +180,6 @@ Run `Build\Release.bat D:\UnrealEngine\UE_5.8`, with your own engine folder. It 
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The plugin includes [RmlUi](https://github.com/mikke89/RmlUi) and
-[QuickJS-ng](https://github.com/quickjs-ng/quickjs) (both MIT), and links the FreeType library that ships with Unreal Engine.
+[QuickJS-ng](https://github.com/quickjs-ng/quickjs) (both MIT), and links the FreeType library and the Enhanced Input plugin that ship with Unreal Engine.
 Built scripts contain [React](https://github.com/facebook/react) (MIT). The build tools, esbuild (MIT) and TypeScript
 (Apache 2.0), are not shipped.
