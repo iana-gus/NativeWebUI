@@ -54,6 +54,13 @@ public:
 	/** Returns an element's border box in physical pixels relative to this widget, or an unset value if it does not exist. */
 	TOptional<FBox2f> GetElementBounds(const FString& ElementId) const;
 
+	/**
+	 * Sends an event to the selected element, or to the document if nothing is selected. It travels up through the element's
+	 * ancestors to the innermost script listener: "nextTab" calls onNextTab in React. Names are not case-sensitive. Returns true if
+	 * a script received it.
+	 */
+	bool SendEvent(const FString& Name);
+
 	/** Registers a TrueType or OpenType font for use with the font-family property. */
 	static bool LoadFont(const FString& Path, const FString& Family, bool bBold = false, bool bItalic = false);
 
@@ -74,6 +81,7 @@ public:
 	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual FNavigationReply OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event) override;
 	virtual void OnFocusLost(const FFocusEvent& Event) override;

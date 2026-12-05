@@ -3,6 +3,7 @@
 #include "SNativeWebUI.h"
 
 #include "Dom/JsonValue.h"
+#include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Culture.h"
 #include "Internationalization/Internationalization.h"
@@ -36,11 +37,6 @@ namespace
 			{ EKeys::Home, KI_HOME }, { EKeys::Left, KI_LEFT }, { EKeys::Up, KI_UP }, { EKeys::Right, KI_RIGHT }, { EKeys::Down, KI_DOWN },
 			{ EKeys::Insert, KI_INSERT }, { EKeys::Delete, KI_DELETE },
 			{ EKeys::A, KI_A }, { EKeys::C, KI_C }, { EKeys::V, KI_V }, { EKeys::X, KI_X }, { EKeys::Y, KI_Y }, { EKeys::Z, KI_Z },
-			// Gamepads drive RmlUi's spatial navigation through the equivalent keys.
-			{ EKeys::Gamepad_DPad_Left, KI_LEFT }, { EKeys::Gamepad_DPad_Up, KI_UP }, { EKeys::Gamepad_DPad_Right, KI_RIGHT },
-			{ EKeys::Gamepad_DPad_Down, KI_DOWN }, { EKeys::Gamepad_LeftStick_Left, KI_LEFT }, { EKeys::Gamepad_LeftStick_Up, KI_UP },
-			{ EKeys::Gamepad_LeftStick_Right, KI_RIGHT }, { EKeys::Gamepad_LeftStick_Down, KI_DOWN },
-			{ EKeys::Gamepad_FaceButton_Bottom, KI_RETURN }, { EKeys::Gamepad_FaceButton_Right, KI_ESCAPE },
 		};
 		const KeyIdentifier* Found = Keys.Find(Key);
 		return Found ? *Found : KI_UNKNOWN;
@@ -131,6 +127,72 @@ public:
 	}
 
 	Rml::Element* Find(const FString& Id) const { return GetContext() && Document ? Document->GetElementById(ToRml(Id)) : nullptr; }
+
+	/** Presses and releases a key, for buttons that act as one. Returns true if the document used it. */
+	bool PressKey(Rml::Input::KeyIdentifier Key, int Modifiers = 0)
+	{
+		return Process([&](Rml::Context& Active) {
+			const bool bDownPassed = Active.ProcessKeyDown(Key, Modifiers);
+			return !(Active.ProcessKeyUp(Key, Modifiers) && bDownPassed);
+		});
+	}
+
+	/** Moves the selection, or a selected slider or list, for a gamepad or other non-keyboard navigation. */
+	bool Navigate(EUINavigation Direction)
+	{
+		using namespace Rml::Input;
+		const KeyIdentifier Key = Direction == EUINavigation::Up ? KI_UP
+			: Direction == EUINavigation::Down ? KI_DOWN
+			: Direction == EUINavigation::Left ? KI_LEFT
+			: Direction == EUINavigation::Right ? KI_RIGHT
+			: Direction == EUINavigation::Next || Direction == EUINavigation::Previous ? KI_TAB
+			: KI_UNKNOWN;
+		const bool bShift = Direction == EUINavigation::Previous;
+		if (Key == KI_UNKNOWN || !GetContext() || !Document)
+		{
+			return false;
+		}
+		if (!IsTextField(GetContext()->GetFocusElement()))
+		{
+			return PressKey(Key, bShift ? KM_SHIFT : 0);
+		}
+		// A text field keeps the arrow keys for its cursor, but a gamepad should leave it, so the document moves the selection.
+		return Process([&](Rml::Context&) {
+			Rml::Dictionary Parameters;
+			Parameters["key_identifier"] = static_cast<int>(Key);
+			Parameters["shift_key"] = bShift;
+			return !Document->DispatchEvent(Rml::EventId::Keydown, Parameters);
+		});
+	}
+
+	static bool IsTextField(const Rml::Element* Element)
+	{
+		if (!Element)
+		{
+			return false;
+		}
+		const Rml::String Type = Element->GetAttribute<Rml::String>("type", "text");
+		return Element->GetTagName() == "textarea" || (Element->GetTagName() == "input" && (Type == "text" || Type == "password"));
+	}
+
+	/**
+	 * Sends an event from the game to the selected element, or to the document if nothing in it is selected. It travels up to the
+	 * innermost script listener. Returns true if a script received it.
+	 */
+	bool SendGameEvent(const FString& Type)
+	{
+		return Process([&](Rml::Context& Active) {
+			Rml::Element* Target = Active.GetFocusElement();
+			if (!Target || Target->GetOwnerDocument() != Document)
+			{
+				Target = Document;
+			}
+			Rml::Dictionary Parameters;
+			Parameters[FNativeWebUIRuntime::GameEventParameter] = true;
+			// Event names are lower case, as React's handler names become.
+			return Target && !Target->DispatchEvent(ToRml(Type.ToLower()), Parameters, true, true);
+		});
+	}
 
 	virtual void ProcessEvent(Rml::Event& Event) override
 	{
@@ -456,14 +518,43 @@ FReply SNativeWebUI::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent
 
 FReply SNativeWebUI::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
-	const Rml::Input::KeyIdentifier Key = GetKey(Event.GetKey());
-	const bool bConsumed = View->GetContext() && Key != Rml::Input::KI_UNKNOWN
-		&& !View->Process([&](Rml::Context& Context) {
-			// Text fields keep every key press for themselves, so scripts learn about this one through an event of its own.
-			Rml::Element* Focused = Key == Rml::Input::KI_ESCAPE ? Context.GetFocusElement() : nullptr;
-			return (!Focused || Focused->DispatchEvent("cancel", Rml::Dictionary(), true, true)) && Context.ProcessKeyDown(Key, GetModifiers(Event));
-		});
-	return bConsumed ? FReply::Handled() : FReply::Unhandled();
+	// Slate's navigation config decides which keys and buttons accept and go back, as it does for every widget.
+	const EUINavigationAction Action = FSlateApplication::Get().GetNavigationActionFromKey(Event);
+	// As with Unreal's buttons, holding a key does not accept or go back again. The key that opened a menu would otherwise close it
+	// as soon as it repeats.
+	if (Event.IsRepeat() && (Action == EUINavigationAction::Accept || Action == EUINavigationAction::Back))
+	{
+		return FReply::Unhandled();
+	}
+	if (Action == EUINavigationAction::Back && View->SendGameEvent(TEXT("cancel")))
+	{
+		return FReply::Handled();
+	}
+	using namespace Rml::Input;
+	const KeyIdentifier Key = GetKey(Event.GetKey());
+	if (Key != KI_UNKNOWN)
+	{
+		const bool bPassed = View->Process([&](Rml::Context& Context) { return Context.ProcessKeyDown(Key, GetModifiers(Event)); });
+		return View->GetContext() && !bPassed ? FReply::Handled() : FReply::Unhandled();
+	}
+	// Buttons that are not keys, such as the gamepad's accept button, act as Enter does.
+	return Action == EUINavigationAction::Accept && View->PressKey(KI_RETURN) ? FReply::Handled() : FReply::Unhandled();
+}
+
+FNavigationReply SNativeWebUI::OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event)
+{
+	// The document has already had the arrow keys and Tab as keys. Otherwise, it moves the selection itself if it can, and the
+	// widget's navigation rules decide what happens at its edges.
+	if (Event.GetNavigationGenesis() != ENavigationGenesis::Keyboard && View->Navigate(Event.GetNavigationType()))
+	{
+		return FNavigationReply::Stop();
+	}
+	return SLeafWidget::OnNavigation(Geometry, Event);
+}
+
+bool SNativeWebUI::SendEvent(const FString& Name)
+{
+	return View->SendGameEvent(Name);
 }
 
 FReply SNativeWebUI::OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event)

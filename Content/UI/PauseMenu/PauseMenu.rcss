@@ -12,7 +12,7 @@ button { display: block; padding: 12dp; margin-top: 10dp; background-color: #232
 button:hover, button:focus-visible { background-color: #2f6fed; }
 
 .setting { display: flex; align-items: center; justify-content: space-between; height: 52dp; }
-input { box-sizing: border-box; tab-index: auto; nav: auto; cursor: pointer; }
+input { box-sizing: border-box; cursor: pointer; }
 
 input[type=range] { width: 220dp; height: 28dp; padding: 0 4dp; }
 slidertrack { height: 6dp; margin-top: 9dp; border-radius: 3dp; background-color: #3a465e; }

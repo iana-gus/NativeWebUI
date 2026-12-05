@@ -15,7 +15,10 @@ interface NativeElement {
 	remove(): void;
 	/** Directs keys and gamepad buttons to this element. */
 	focus(): void;
-	/** Besides RmlUi's events, there is "cancel": Escape or the gamepad's right face button. Only the innermost listener receives it. */
+	/**
+	 * Besides RmlUi's events, there is "cancel", for Escape and the gamepad's back button, and any name the game sends with
+	 * Send UI Event. Only the innermost listener receives those. Names are not case-sensitive.
+	 */
 	addEventListener(type: string, listener: (event: NativeEvent) => void): void;
 }
 

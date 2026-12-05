@@ -48,7 +48,7 @@ void UNativeWebUIPauseMenu::NativeDestruct()
 
 FReply UNativeWebUIPauseMenu::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
-	if (Event.GetKey() == EKeys::Gamepad_Special_Right)
+	if (Event.GetKey() == EKeys::Gamepad_Special_Right && !Event.IsRepeat())
 	{
 		RemoveFromParent();
 		return FReply::Handled();

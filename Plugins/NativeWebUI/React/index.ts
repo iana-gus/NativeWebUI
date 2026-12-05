@@ -15,8 +15,10 @@ declare global {
 
 declare module "react" {
 	interface DOMAttributes<T> {
-		/** The player pressed Escape or the gamepad's right face button. Only the innermost handler is called. */
+		/** Escape or the gamepad's back button. Only the innermost handler is called. */
 		onCancel?: ReactEventHandler<T> | undefined;
+		/** An event sent by the game with Send UI Event: onNextTab receives "nextTab". Only the innermost handler is called. */
+		[handler: `on${Capitalize<string>}`]: ((event: any) => void) | undefined;
 	}
 }
 

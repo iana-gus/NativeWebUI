@@ -94,6 +94,9 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 		ENQUEUE_RENDER_COMMAND(NativeWebUIPaint)(
 			[Size, Resource, Commands = MoveTemp(Commands), Vertices = MoveTemp(Vertices), Indices = MoveTemp(Indices)](FRHICommandListImmediate& RHICmdList) mutable
 			{
+				// A new texture is cleared when the scene next renders, which would erase this drawing. Nothing draws it again
+				// until the document changes, so clear it now instead.
+				Resource->FlushDeferredResourceUpdate(RHICmdList);
 				FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("NativeWebUI"));
 				FNativeWebUICanvas Canvas(GraphBuilder, Size, Vertices, Indices);
 				for (FCommand& Command : Commands)

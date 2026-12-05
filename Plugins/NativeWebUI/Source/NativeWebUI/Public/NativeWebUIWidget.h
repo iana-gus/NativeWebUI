@@ -58,6 +58,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Native Web UI")
 	bool SetElementStyle(const FString& ElementId, const FString& Property, const FString& Value);
 
+	/**
+	 * Sends an event to the document, for example when the player presses a button that the document should know about. It goes
+	 * to the selected element and up through its ancestors, to the innermost script listener: "nextTab" calls onNextTab in React.
+	 * Names are not case-sensitive. To send a value too, set it with Set UI Value first. Returns true if a script received it.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Native Web UI", meta = (DisplayName = "Send UI Event"))
+	bool SendEvent(const FString& Name);
+
 	virtual void ReleaseSlateResources(bool bReleaseChildren) override;
 #if WITH_EDITOR
 	virtual const FText GetPaletteCategory() override;

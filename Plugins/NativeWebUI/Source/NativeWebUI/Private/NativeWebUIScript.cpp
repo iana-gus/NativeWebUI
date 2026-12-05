@@ -29,6 +29,10 @@ public:
 		JSValue Argument = JS_NewObject(Js);
 		for (const auto& [Name, Value] : Event.GetParameters())
 		{
+			if (Name == FNativeWebUIRuntime::GameEventParameter)
+			{
+				continue;
+			}
 			double Number = 0;
 			const bool bIsText = Value.GetType() == Rml::Variant::STRING;
 			JS_SetPropertyStr(Js, Argument, Name.c_str(), Value.GetType() == Rml::Variant::BOOL ? JS_NewBool(Js, Value.Get<bool>())
@@ -36,9 +40,9 @@ public:
 				: JS_NewString(Js, Value.Get<Rml::String>().c_str()));
 		}
 		JS_SetPropertyStr(Js, Argument, "type", JS_NewString(Js, Event.GetType().c_str()));
-		if (Event.GetType() == "cancel")
+		if (Event.GetParameters().count(FNativeWebUIRuntime::GameEventParameter) > 0)
 		{
-			// Only the innermost listener goes back, and the key press does not reach the game.
+			// Only the innermost listener acts on an event from the game, and the game learns that it was used.
 			Event.StopPropagation();
 		}
 		Script->Call(Callback, 1, &Argument);
@@ -333,7 +337,8 @@ void FNativeWebUIScript::AddFunctions()
 		{
 			return JS_EXCEPTION;
 		}
-		Node->Element->AddEventListener(Script.ToString(Args[0]), new FListener(Script, Args[1]));
+		// Events sent by the game have lower-case names, as RmlUi's own do.
+		Node->Element->AddEventListener(Rml::StringUtilities::ToLower(Script.ToString(Args[0])), new FListener(Script, Args[1]));
 		return JS_UNDEFINED;
 	});
 	JS_SetClassProto(Context, ElementClass, Element);

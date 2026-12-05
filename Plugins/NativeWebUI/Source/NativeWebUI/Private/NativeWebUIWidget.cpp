@@ -90,6 +90,11 @@ bool UNativeWebUIWidget::SetElementStyle(const FString& ElementId, const FString
 	return Slate && Slate->SetElementStyle(ElementId, Property, Value);
 }
 
+bool UNativeWebUIWidget::SendEvent(const FString& Name)
+{
+	return Slate && Slate->SendEvent(Name);
+}
+
 void UNativeWebUIWidget::ReleaseSlateResources(bool bReleaseChildren)
 {
 	Super::ReleaseSlateResources(bReleaseChildren);

@@ -222,7 +222,7 @@ option:hover { background-color: #2f6fed; }
 
 `Content/UI/PauseMenu/PauseMenu.rcss` styles a slider, a checkbox and a text field.
 
-To let the keyboard and gamepad reach an element that is not a button, add `tab-index: auto; nav: auto`.
+`Base.rcss` lets the keyboard and gamepad reach buttons and form fields. For other elements, add `tab-index: auto; nav: auto`.
 
 ## All properties
 

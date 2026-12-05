@@ -47,6 +47,9 @@ public:
 	/** Every document uses this data model, so markup needs no data-model attribute. */
 	static constexpr const char* DataModelName = "ui";
 
+	/** Marks an event sent by the game, which only the innermost script listener receives. Scripts do not see it. */
+	static constexpr const char* GameEventParameter = "native_web_ui_from_game";
+
 	/** Belongs to the view that is loading, processing input or updating. */
 	FNativeWebUIOutput* Output = nullptr;
 

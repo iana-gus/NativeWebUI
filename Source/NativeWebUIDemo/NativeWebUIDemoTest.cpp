@@ -98,6 +98,20 @@ bool FNativeWebUIPauseMenuTest::RunTest(const FString&)
 			FSlateApplication::Get().ProcessKeyUpEvent(Event);
 		});
 	};
+	// Holds a key long enough for it to repeat, as a player opening the menu might.
+	const auto Hold = [Step](const FKey& Key) {
+		Step([Key] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0)); });
+		Step([Key] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(Key, FModifierKeysState(), 0, true, 0, 0)); });
+		Step([Key] { FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(Key, FModifierKeysState(), 0, true, 0, 0)); });
+		Step([Key] { FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0)); });
+	};
+	// Slate navigates by the stick's analog value, as with a real gamepad, and starts again once it returns to the middle.
+	const auto Stick = [Step](const FKey& Axis, float Value) {
+		Step([Axis, Value] {
+			FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(Axis, FModifierKeysState(), 0, false, 0, 0, Value));
+			FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(Axis, FModifierKeysState(), 0, false, 0, 0, 0));
+		});
+	};
 	const auto Type = [Step](const FString& Text) {
 		Step([Text] {
 			for (const TCHAR Character : Text)
@@ -142,16 +156,40 @@ bool FNativeWebUIPauseMenuTest::RunTest(const FString&)
 	};
 
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([] { UGameplayStatics::SetSubtitlesEnabled(true); }, 2.0f));
-	Press(EKeys::P);
-	CheckOpen(TEXT("Opened with the keyboard"), true);
+	// The key that opens the menu repeats while it is held. The menu must not take that for Back.
+	Hold(EKeys::Escape);
+	CheckOpen(TEXT("Opened with Escape, and stays open while it is held"), true);
+	// A document that has not changed since its first frame must still be on screen.
+	Step([this] {
+		const UNativeWebUIWidget* Widget = FindWidget(Menu);
+		const TSharedPtr<SNativeWebUI> Slate = Widget ? StaticCastSharedPtr<SNativeWebUI>(Widget->GetCachedWidget()) : nullptr;
+		const TOptional<FBox2f> Bounds = Slate ? Slate->GetElementBounds(TEXT("panel")) : TOptional<FBox2f>();
+		if (!TestTrue(TEXT("Menu panel"), Bounds.IsSet()))
+		{
+			return;
+		}
+		const FGeometry& Geometry = Slate->GetTickSpaceGeometry();
+		const TSharedRef<SWindow> Window = GEngine->GameViewport->GetWindow().ToSharedRef();
+		// Away from the center, where the HUD's crosshair is.
+		const FVector2f Inside = Bounds->Min + Bounds->GetSize() * 0.25f;
+		const FVector2D Point = Geometry.LocalToAbsolute(FVector2D(Inside / Geometry.Scale)) - Window->GetPositionInScreen();
+		TArray<FColor> Pixels;
+		FIntVector Size;
+		if (TestTrue(TEXT("Screenshot"), FSlateApplication::Get().TakeScreenshot(Window, Pixels, Size)))
+		{
+			const FColor Pixel = Pixels[FMath::Clamp(FMath::RoundToInt32(Point.Y), 0, Size.Y - 1) * Size.X + FMath::Clamp(FMath::RoundToInt32(Point.X), 0, Size.X - 1)];
+			// The panel is #10151f over a black scene.
+			TestTrue(FString::Printf(TEXT("Menu is drawn before any other input (pixel %s)"), *Pixel.ToString()), Pixel.B > 20);
+		}
+	});
 	Step([] { SaveScreenshot(TEXT("PauseMenu.png")); });
 
 	// Gamepad: down to Settings, lower the volume twice, then turn off subtitles.
 	Press(EKeys::Gamepad_DPad_Down);
 	Press(EKeys::Gamepad_FaceButton_Bottom);
 	CheckPage(TEXT("Settings opened with a gamepad"), TEXT("volume"));
-	Press(EKeys::Gamepad_LeftStick_Left);
-	Press(EKeys::Gamepad_LeftStick_Left);
+	Stick(EKeys::Gamepad_LeftX, -1);
+	Stick(EKeys::Gamepad_LeftX, -1);
 	CheckValue(TEXT("volume"), TEXT("90"));
 	Press(EKeys::Gamepad_DPad_Down);
 	Press(EKeys::Gamepad_FaceButton_Bottom);
@@ -209,6 +247,11 @@ bool FNativeWebUIPauseMenuTest::RunTest(const FString&)
 	CheckOpen(TEXT("Keys reach the game again"), true);
 	Press(EKeys::Gamepad_Special_Right);
 	CheckOpen(TEXT("Closed with the menu button"), false);
+
+	Hold(EKeys::Gamepad_Special_Right);
+	CheckOpen(TEXT("Stays open while the menu button is held"), true);
+	Press(EKeys::Gamepad_Special_Right);
+	CheckOpen(TEXT("Closed after holding"), false);
 	return true;
 }
 

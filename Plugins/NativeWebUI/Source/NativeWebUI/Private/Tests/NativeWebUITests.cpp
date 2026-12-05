@@ -154,6 +154,66 @@ bool FNativeWebUIClickTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUINavigationTest, "NativeWebUI.Navigation",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUINavigationTest::RunTest(const FString&)
+{
+	FString Clicked;
+	TArray<FString> Events;
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI)
+		.OnElementClicked_Lambda([&](const FString& Id) { Clicked = Id; })
+		.OnUIEvent_Lambda([&](const FString& Name) { Events.Add(Name); });
+	Widget->LoadMarkup(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+		<style>button, input { display: block; }</style>
+		<script>
+			ui.getElementById("menu").addEventListener("cancel", () => ui.sendEvent("back", "[]"));
+			ui.getElementById("menu").addEventListener("nextTab", () => ui.sendEvent("menuTab", "[]"));
+			ui.document.addEventListener("nexttab", () => ui.sendEvent("documentTab", "[]"));
+		</script>
+		</head><body>
+		<button id="first" autofocus="">First</button>
+		<button id="second">Second</button>
+		<div id="menu"><button id="third">Third</button></div>
+		<input id="name" type="text"/>
+		</body></rml>)"));
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+
+	const auto Navigate = [&](EUINavigation Direction, ENavigationGenesis Genesis = ENavigationGenesis::Controller) {
+		return Widget->OnNavigation(Geometry, FNavigationEvent(FModifierKeysState(), 0, Direction, Genesis)).GetBoundaryRule();
+	};
+	const auto Press = [&](const FKey& Key) { return Widget->OnKeyDown(Geometry, FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0)).IsEventHandled(); };
+
+	TestEqual(TEXT("A gamepad moves the selection"), Navigate(EUINavigation::Down), EUINavigationRule::Stop);
+	TestTrue(TEXT("The accept button is used"), Press(EKeys::Virtual_Gamepad_Accept.GetVirtualKey()));
+	TestEqual(TEXT("The accept button clicks the selected button"), Clicked, FString(TEXT("second")));
+	TestEqual(TEXT("Arrow keys are left to the navigation rules once the document has had them"),
+		Navigate(EUINavigation::Down, ENavigationGenesis::Keyboard), EUINavigationRule::Escape);
+	TestFalse(TEXT("Back without a listener is left to the game"), Press(EKeys::Virtual_Gamepad_Back.GetVirtualKey()));
+
+	Navigate(EUINavigation::Down);
+	TestFalse(TEXT("A held back key does not go back again"),
+		Widget->OnKeyDown(Geometry, FKeyEvent(EKeys::Escape, FModifierKeysState(), 0, true, 0, 0)).IsEventHandled());
+	TestTrue(TEXT("Back with a listener is used"), Press(EKeys::Escape));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Back sends cancel"), FString::Join(Events, TEXT(",")), FString(TEXT("back")));
+
+	Navigate(EUINavigation::Down);
+	TestEqual(TEXT("Nothing below the last field: the navigation rules decide"), Navigate(EUINavigation::Down), EUINavigationRule::Escape);
+	TestEqual(TEXT("A gamepad leaves a text field"), Navigate(EUINavigation::Up), EUINavigationRule::Stop);
+	Press(EKeys::Virtual_Gamepad_Accept.GetVirtualKey());
+	TestEqual(TEXT("Up from the text field"), Clicked, FString(TEXT("third")));
+
+	Events.Reset();
+	TestTrue(TEXT("Game event received"), Widget->SendEvent(TEXT("NextTab")));
+	TestFalse(TEXT("Game event without a listener"), Widget->SendEvent(TEXT("previousTab")));
+	Navigate(EUINavigation::Up);
+	TestTrue(TEXT("Game event outside the menu received"), Widget->SendEvent(TEXT("nextTab")));
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Only the innermost listener receives a game event"), FString::Join(Events, TEXT(",")), FString(TEXT("menuTab,documentTab")));
+	return true;
+}
+
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIStyleReloadTest, "NativeWebUI.StyleReload",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

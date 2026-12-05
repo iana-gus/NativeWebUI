@@ -5,8 +5,9 @@ browser. React and TypeScript support is at the proof-of-concept stage.
 
 **Status:** early experiment. Unreal Engine 5.8, tested on Windows only.
 
-This page gets you started. The [guide](docs/guide.md) covers everything the plugin can do, and the
-[style guide](docs/styles.md) lists the stylesheet properties that work.
+This page gets you started. The [guide](docs/guide.md) covers everything the plugin can do, the
+[style guide](docs/styles.md) lists the stylesheet properties that work, and [input](docs/input.md) explains how menus receive
+the mouse, keyboard and gamepad.
 
 ## Try the demo
 
@@ -111,8 +112,10 @@ function Health() {
 For menus, which need the keyboard and gamepad as well as the mouse:
 
 - Add `autoFocus` to the control that should be selected first. Style the selected one with `:focus-visible`.
-- Arrow keys, the D-pad and the left stick move between buttons. Give other controls `tab-index: auto; nav: auto` in the stylesheet.
-- `onCancel` runs on Escape or the gamepad's right face button (B or Circle).
+- Arrow keys, the D-pad and the left stick move between buttons, and the gamepad's accept button clicks, as with Unreal's own
+  widgets. `Base.rcss` makes buttons and form fields selectable; give other elements `tab-index: auto; nav: auto`.
+- `onCancel` runs on Escape or the gamepad's back button.
+- For any other button, call **Send UI Event** with a name such as `nextTab`, and handle it with `onNextTab`.
 - Show the mouse cursor and focus the widget when the menu opens. Set its navigation to **Stop**, or the arrow keys can leave it.
   `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` shows how.
 

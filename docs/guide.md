@@ -131,8 +131,8 @@ A menu needs the mouse cursor and the keyboard or gamepad, and should usually pa
 
 1. After **Add to Viewport**, call **Set Input Mode UI Only** with the Native Web UI widget as the widget to focus, and **Set Show
    Mouse Cursor** to true. Call **Set Game Paused** if the game should stop.
-2. In the widget's **Navigation** settings, set every direction to **Stop**. Otherwise the arrow keys and D-pad can move Unreal's
-   focus out of the menu.
+2. In the widget's **Navigation** settings, set every direction to **Stop**. Otherwise, at the edge of the document, the arrow
+   keys and D-pad move Unreal's focus to whatever widget lies in that direction.
 3. When the menu closes, call **Remove from Parent**, **Set Input Mode Game Only**, hide the cursor and unpause.
 
 `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` does all of this in C++.
@@ -200,13 +200,13 @@ Inside a document, a path without a leading slash is relative to that document's
 RmlUi does not know HTML's elements. A tag such as `<h1>` or `<nav>` only looks and behaves as you expect because of the styles
 it gets, so **link `Base.rcss` first**. It makes `body` fill the widget with 16dp Roboto text, makes `div`, `p`, headings, lists
 and similar tags blocks, makes `b`, `i`, `span` and `a` inline, gives headings their sizes, and lets the keyboard and gamepad
-select buttons. You can invent your own tags, such as `<card>` or `<stat>`, and style them.
+select buttons and form fields. You can invent your own tags, such as `<card>` or `<stat>`, and style them.
 
 These elements do more than show their contents:
 
 | Element | Does |
 |---|---|
-| `<button>` | Is clicked by the mouse, or by Enter, Space or the gamepad's bottom face button when selected |
+| `<button>` | Is clicked by the mouse, or by Enter, Space or the gamepad's accept button when selected |
 | `<input type="text"/>`, `<input type="password"/>` | A one-line text field. `maxlength`, `size` and `placeholder` work |
 | `<textarea>` | A text field with several lines. `rows`, `cols`, `maxlength` and `placeholder` work |
 | `<input type="checkbox"/>`, `<input type="radio"/>` | Ticked with `checked`. Radio buttons with the same `name` exclude each other |
@@ -329,7 +329,7 @@ To learn *when* something changed, send an event from a script, or handle a clic
 
 **On Element Clicked** gives the id of the clicked element. If that element has no id, it gives the id of the nearest element
 around it that has one, so a click on the text inside `<button id="buy"><span>Buy</span></button>` reports `buy`. Buttons are also
-clicked with Enter, Space, or the gamepad's bottom face button when selected.
+clicked with Enter, Space, or the gamepad's accept button when selected.
 
 ### Events from scripts
 
@@ -338,6 +338,27 @@ value, read it with **Get UI Value** and the event's name: sending stores the va
 value the game sets, or the event will overwrite it.
 
 The handler runs when no script is running, so it may safely remove the widget.
+
+### Events from the game
+
+**Send UI Event** goes the other way: it tells the document that something happened, such as the player pressing a button that
+the document should know about. Any key, gamepad button or input action can become an event this way, without C++. Movement,
+accepting and going back need no events: the widget handles them, as described in [Gamepad](#gamepad).
+
+- The event goes to the selected element, or to the document if nothing is selected, and travels up through its ancestors.
+- The innermost script listener receives it; the ones around it do not. **Send UI Event** then returns true. It returns false if
+  no script listened, so the game can act on the button itself.
+- Names are not case-sensitive. React's `onNextTab` and a script's `addEventListener("nextTab", ...)` both receive `nextTab`.
+- Events carry no value. To send one, set it with **Set UI Value** first and read it with `useValue` or `ui.getValue`.
+- Use names of your own. A name such as `click` would look like the player's click to the document.
+
+For example, to switch tabs with the gamepad's shoulder buttons, override **On Key Down** in the Widget Blueprint, call
+**Send UI Event** with `nextTab` for the right shoulder and `previousTab` for the left, and return **Handled**. The document does
+not use those buttons, so they reach **On Key Down**. Then:
+
+```tsx
+<div className="tabs" onNextTab={() => setTab((tab + 1) % tabs.length)} onPreviousTab={() => setTab((tab + tabs.length - 1) % tabs.length)}>
+```
 
 ### Changing elements
 
@@ -356,6 +377,9 @@ C++ has two more: `GetElementMarkup` returns an element's contents as markup, an
 in physical pixels relative to the widget.
 
 ## Mouse, keyboard and gamepad
+
+[Input](input.md) covers this section in more depth: setting up menus with Blueprints only or C++ only, changing which buttons
+do what, and the full path from the player's button to your game code.
 
 ### Mouse
 
@@ -377,30 +401,43 @@ The widget only receives keys while it has Unreal's keyboard focus: see [A menu]
 
 ### Gamepad
 
-| Gamepad | Acts as |
-|---|---|
-| D-pad, left stick | Arrow keys |
-| Bottom face button (A, Cross) | Enter |
-| Right face button (B, Circle) | Escape |
+The widget answers the gamepad as Unreal's own widgets do. Slate's navigation config turns buttons into navigation and actions,
+and the widget responds to them:
+
+| Slate gives the widget | By default from | Document does |
+|---|---|---|
+| Navigation up, down, left and right | D-pad, left stick | Selects the nearest element in that direction. A selected slider moves instead. A selected text field is left, since a gamepad has no use for its cursor |
+| **Accept** | The platform's accept button: the bottom face button (A, Cross) on most platforms | Clicks the selected element, as Enter does |
+| **Back** | The platform's back button, and Escape | Sends a [`cancel` event](#going-back) to the selected element |
+
+Slate handles the stick's dead zone and repeats a direction while it is held. When the document has nothing in that direction, the
+widget's **Navigation** rules decide, as for any widget: **Stop** keeps the selection where it is, and **Escape**, the default,
+moves Unreal's focus to the next widget in that direction. Buttons the document does not use, such as the shoulder buttons, go on
+to the Widget Blueprint's **On Key Down** and then to the game.
+
+To change which buttons do what, give Slate a navigation config of your own in C++, as for all of Unreal's widgets:
+`FSlateApplication::Get().SetNavigationConfig(MakeShared<FMyNavigationConfig>())`. For other buttons, use
+[Send UI Event](#events-from-the-game).
 
 ### Selection and navigation
 
 - Buttons can be selected with Tab and moved between with the arrow keys, D-pad and left stick, because `Base.rcss` gives them
-  `tab-index: auto; nav: auto`. Give the same to other elements that should be selectable.
+  `tab-index: auto; nav: auto`. Form fields have it too. Give the same to other elements that should be selectable.
 - `nav: auto` moves to the nearest element in that direction. To choose the target yourself, use `nav-up: #id` and the like.
 - Style the selected element with `:focus-visible`, which only applies when the keyboard or gamepad selected it, or with `:focus`.
 - `autofocus` in markup, or `autoFocus` in React, selects an element when it appears.
 
 ### Going back
 
-Escape and the gamepad's right face button send a `cancel` event to the selected element, which travels up to its ancestors. The
-innermost handler receives it, and then the key goes no further. In React, use `onCancel`:
+Escape and the gamepad's back button send a `cancel` event to the selected element, which travels up to its ancestors. Only the
+innermost handler receives it, and then the button goes no further. In React, use `onCancel`:
 
 ```tsx
 <div onCancel={closeMenu}>...</div>
 ```
 
-Without a handler, the key reaches the game, which can close the menu itself.
+Without a handler, the button goes on to the Widget Blueprint's **On Key Down** and then to the game, which can close the menu
+itself. **Send UI Event** with `cancel` has the same effect as the back button.
 
 ### Touch
 
@@ -492,7 +529,7 @@ Components create RmlUi elements, so tag names and styles are those of [markup](
 
 | Handler | When |
 |---|---|
-| `onClick` | Clicked, or Enter, Space or the bottom face button while selected |
+| `onClick` | Clicked, or Enter, Space or the gamepad's accept button while selected |
 | `onMouseDown`, `onMouseUp`, `onMouseMove` | The mouse button or pointer |
 | `onMouseOver`, `onMouseOut` | The pointer enters or leaves |
 | `onFocus`, `onBlur` | Selected or no longer selected |
@@ -501,7 +538,8 @@ Components create RmlUi elements, so tag names and styles are those of [markup](
 | `onSubmit` | A form was sent |
 | `onScroll` | An element scrolled |
 | `onDragStart`, `onDrag`, `onDragEnd` | Dragging |
-| `onCancel` | Escape or the right face button. Only the innermost handler is called |
+| `onCancel` | Escape or the gamepad's back button. Only the innermost handler is called |
+| `onNextTab`, or any other name | The game called **Send UI Event** with that name, here `nextTab`. Only the innermost handler is called. See [Events from the game](#events-from-the-game) |
 
 The event is a plain object: `type`, plus what RmlUi reports, such as `mouse_x`, `mouse_y`, `button`, `ctrl_key` and
 `key_identifier` (a number from RmlUi's key list). It has no `preventDefault` or `stopPropagation`.
@@ -605,7 +643,8 @@ Besides those listed for [React](#events), scripts can listen for:
 |---|---|---|
 | `valuechange` | `ui.document` | The game or a field changed any value |
 | `languagechange` | `ui.document` | The player's language changed |
-| `cancel` | The selected element | Escape or the gamepad's right face button. Only the innermost listener receives it |
+| `cancel` | The selected element | Escape or the gamepad's back button. Only the innermost listener receives it |
+| Any name | The selected element, or the document | The game called **Send UI Event**. Only the innermost listener receives it. Names are not case-sensitive |
 | `animationend`, `transitionend` | The element | A stylesheet animation or transition finished |
 | `textinput` | A text field | The player typed |
 | `tabchange` | A `tabset` | Another tab was chosen |
@@ -713,6 +752,7 @@ available in them.
 | Problem | Look at |
 |---|---|
 | Nothing appears | The Output Log, category `LogNativeWebUI`, for a file that could not be loaded. Check that the widget has a size: in a Canvas Panel, anchor it to fill |
+| Escape ends Play in Editor instead of reaching the menu | Escape is the editor's **Stop** key. See [Escape in Play in Editor](input.md#escape-in-play-in-editor) |
 | A style has no effect | A `LogNativeWebUI` warning names the line. An invalid line is skipped. Check the [style guide](styles.md#if-you-know-css) |
 | Text disappears | `font-family` with a list of fonts. Use one name |
 | Elements are missing their layout | `Base.rcss` is not linked, so `div` and the like are inline |
@@ -720,7 +760,10 @@ available in them.
 | A warning about `width: px` or a missing value when the document loads | A value used in a style was not set yet. Set it in **On Initialized** |
 | Clicks do not reach the game | An element covers the screen. Give `body` `pointer-events: none` |
 | The arrow keys leave the menu | Set the widget's navigation to **Stop** |
-| No keyboard or gamepad input | The widget does not have Unreal's focus. Use **Set Input Mode UI Only** with the widget |
+| No keyboard input | The widget does not have Unreal's focus. Use **Set Input Mode UI Only** with the widget |
+| The gamepad does nothing | The widget does not have Unreal's focus. Use **Set Input Mode UI Only** with the widget |
+| The D-pad leaves the menu | Set the widget's navigation to **Stop** |
+| A script does not react to a key | Only the keys listed under [Keyboard](#keyboard) reach the document. Send other keys with **Send UI Event** |
 | A React component does not update | A warning in the Output Log from the build. The last working version stays in use until it builds |
 | The game works in the editor but the UI is empty when packaged | The UI folder is not in **Additional Non-Asset Directories to Package** |
 | A packaged Blueprint game does not start: module not found | The plugin was not turned on in **Edit > Plugins**, so it was left out of the game |
@@ -742,6 +785,7 @@ All of these belong to the Native Web UI widget.
 | **Set Element Text** | Function | Replaces an element's contents with plain text |
 | **Set Element Class** | Function | Adds or removes a class |
 | **Set Element Style** | Function | Sets one style property |
+| **Send UI Event** | Function | Sends a named event to the selected element, for scripts to receive. Returns true if one did |
 | **On Element Clicked** | Event | Gives the id of the clicked element, or of its nearest ancestor with an id |
 | **On UI Event** | Event | Gives the name of an event that a script sent |
 
@@ -764,6 +808,7 @@ All of these belong to the Native Web UI widget.
 | `bool LoadMarkup(const FString& Markup)` | Shows markup from a string. Relative paths in it start at `Content` |
 | `SetValue`, `GetValue` | As above |
 | `bool SetElementText(Id, Text)`, `SetElementClass(Id, Class, bEnabled)`, `SetElementStyle(Id, Property, Value)` | As in Blueprint |
+| `bool SendEvent(const FString& Name)` | As **Send UI Event** |
 | `FString GetElementMarkup(const FString& ElementId) const` | An element's contents as markup, or an empty string |
 | `TOptional<FBox2f> GetElementBounds(const FString& ElementId) const` | An element's border box in physical pixels, relative to the widget |
 | `static bool LoadFont(Path, Family, bBold, bItalic)` | Loads a font for every document |
