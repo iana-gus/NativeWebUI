@@ -11,7 +11,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `FNativeWebUIRenderer` | same, private | Records what RmlUi draws and gives Slate the finished texture |
 | `FNativeWebUIMesh` | same, private | Smooths curved outlines, since documents are drawn without multisampling |
 | `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread. Its shaders are in `Plugins/NativeWebUI/Shaders` |
-| `FNativeWebUIData` | same, private | Named values shown by markup, kept as JSON |
+| `FNativeWebUIData` | `Plugins/NativeWebUI/Source/NativeWebUI` | Named values shown by markup, kept as JSON. Its RmlUi side, `FNativeWebUIBinding`, is private |
 | `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, translation, clipboard, logging |
 | `FNativeWebUITextInput` | same, private | Connects the focused text field to Unreal's input method system (IME) |
 | `FNativeWebUIDocument` | same, private | Runs the scripts linked from a document |

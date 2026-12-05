@@ -22,7 +22,7 @@ public:
 		SLATE_EVENT(FOnNativeWebUIElementClicked, OnElementClicked)
 		/** Called when a script sends an event. If it sent a value too, GetValue with the event's name returns it. */
 		SLATE_EVENT(FOnNativeWebUIEvent, OnUIEvent)
-		/** Values kept by the owner of this widget. Optional. */
+		/** Optional. Values kept by the owner of this widget, so that they survive when it is created again. See NativeWebUIData.h. */
 		SLATE_ARGUMENT(TSharedPtr<FNativeWebUIData>, Data)
 	SLATE_END_ARGS()
 

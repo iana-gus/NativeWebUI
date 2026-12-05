@@ -3,7 +3,7 @@
 #include "NativeWebUIScript.h"
 
 #include "Dom/JsonValue.h"
-#include "NativeWebUIData.h"
+#include "NativeWebUIBinding.h"
 #include "NativeWebUIRuntime.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
@@ -68,7 +68,7 @@ private:
 };
 
 FNativeWebUIScript::FNativeWebUIScript(Rml::ElementDocument& InDocument, const TSharedRef<FNativeWebUIData>& InData)
-	: Document(InDocument), Data(InData), SeenRevision(InData->GetRevision()), Runtime(JS_NewRuntime()), Context(JS_NewContext(Runtime))
+	: Document(InDocument), Data(InData), SeenRevision(InData->GetBinding().GetRevision()), Runtime(JS_NewRuntime()), Context(JS_NewContext(Runtime))
 {
 	JS_SetContextOpaque(Context, this);
 	JS_SetHostPromiseRejectionTracker(Runtime, [](JSContext* Js, JSValueConst Promise, JSValueConst Reason, bool bIsHandled, void*) {
@@ -121,9 +121,9 @@ void FNativeWebUIScript::Update()
 {
 	Rml::Vector<Rml::ElementPtr>().swap(Removed);
 
-	if (SeenRevision != Data->GetRevision())
+	if (SeenRevision != Data->GetBinding().GetRevision())
 	{
-		SeenRevision = Data->GetRevision();
+		SeenRevision = Data->GetBinding().GetRevision();
 		Document.DispatchEvent("valuechange", Rml::Dictionary(), false, false);
 	}
 
@@ -237,7 +237,7 @@ void FNativeWebUIScript::AddFunctions()
 		{
 			return JS_ThrowTypeError(Js, "The event's value is not a JSON array");
 		}
-		Script.Data->PendingEvents.Emplace(FromRml(Script.ToString(Args[0])), Values.IsEmpty() ? nullptr : Values[0]);
+		Script.Data->GetBinding().PendingEvents.Emplace(FromRml(Script.ToString(Args[0])), Values.IsEmpty() ? nullptr : Values[0]);
 		return JS_UNDEFINED;
 	});
 	JS_SetPropertyStr(Context, Global, "ui", Ui);

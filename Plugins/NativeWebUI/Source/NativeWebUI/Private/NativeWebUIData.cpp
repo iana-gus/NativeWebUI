@@ -2,140 +2,23 @@
 
 #include "NativeWebUIData.h"
 
-#include "Dom/JsonObject.h"
-#include "Dom/JsonValue.h"
-#include "NativeWebUIRuntime.h"
+#include "NativeWebUIBinding.h"
 
-namespace
-{
-	TSharedPtr<FJsonValue>& GetSlot(void* Pointer) { return *static_cast<TSharedPtr<FJsonValue>*>(Pointer); }
+FNativeWebUIData::FNativeWebUIData() : Binding(MakeUnique<FNativeWebUIBinding>()) {}
 
-	TArray<TSharedPtr<FJsonValue>>* GetArray(void* Pointer)
-	{
-		TArray<TSharedPtr<FJsonValue>>* Array = nullptr;
-		const TSharedPtr<FJsonValue>& Value = GetSlot(Pointer);
-		return Value && Value->TryGetArray(Array) ? Array : nullptr;
-	}
-}
+FNativeWebUIData::~FNativeWebUIData() = default;
 
 void FNativeWebUIData::SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value)
 {
-	FEntry& Entry = Entries[ToRml(Name)];
-	Entry.Value = Value;
-	Entry.bChanged = true;
-	++Revision;
+	Binding->SetValue(Name, Value);
 }
 
 TSharedPtr<FJsonValue> FNativeWebUIData::GetValue(const FString& Name) const
 {
-	const auto Found = Entries.find(ToRml(Name));
-	return Found != Entries.end() ? Found->second.Value : nullptr;
+	return Binding->GetValue(Name);
 }
 
-void FNativeWebUIData::Attach(Rml::Context& Context)
+FNativeWebUIBinding& FNativeWebUIData::GetBinding() const
 {
-	// Missing variables are allowed so that values can be set after the document has loaded.
-	Context.CreateDataModel(FNativeWebUIRuntime::DataModelName, nullptr, true);
-	for (auto& [Name, Entry] : Entries)
-	{
-		Entry.bBound = false;
-		Entry.bChanged = true;
-	}
-	Flush(Context);
-}
-
-void FNativeWebUIData::Flush(Rml::Context& Context)
-{
-	for (auto& [Name, Entry] : Entries)
-	{
-		if (Entry.bChanged)
-		{
-			Entry.bChanged = false;
-			Rml::DataModelConstructor Model = Context.GetDataModel(FNativeWebUIRuntime::DataModelName);
-			Entry.bBound = Entry.bBound || Model.BindCustomDataVariable(Name, Rml::DataVariable(this, &Entry.Value));
-			if (Entry.bBound)
-			{
-				Model.GetModelHandle().DirtyVariable(Name);
-			}
-		}
-	}
-}
-
-bool FNativeWebUIData::Get(void* Pointer, Rml::Variant& OutValue)
-{
-	const TSharedPtr<FJsonValue>& Value = GetSlot(Pointer);
-	if (!Value)
-	{
-		return false;
-	}
-	switch (Value->Type)
-	{
-	case EJson::Boolean:
-		OutValue = Value->AsBool();
-		return true;
-	case EJson::Number:
-		OutValue = Value->AsNumber();
-		return true;
-	case EJson::String:
-		OutValue = ToRml(Value->AsString());
-		return true;
-	default:
-		return false;
-	}
-}
-
-bool FNativeWebUIData::Set(void* Pointer, const Rml::Variant& NewValue)
-{
-	TSharedPtr<FJsonValue>& Value = GetSlot(Pointer);
-	++Revision;
-	switch (NewValue.GetType())
-	{
-	case Rml::Variant::BOOL:
-		Value = MakeShared<FJsonValueBoolean>(NewValue.Get<bool>());
-		break;
-	case Rml::Variant::FLOAT:
-	case Rml::Variant::DOUBLE:
-	case Rml::Variant::INT:
-	case Rml::Variant::INT64:
-		Value = MakeShared<FJsonValueNumber>(NewValue.Get<double>());
-		break;
-	default:
-		Value = MakeShared<FJsonValueString>(FromRml(NewValue.Get<Rml::String>()));
-	}
-	return true;
-}
-
-int FNativeWebUIData::Size(void* Pointer)
-{
-	TArray<TSharedPtr<FJsonValue>>* Array = GetArray(Pointer);
-	return Array ? Array->Num() : 0;
-}
-
-Rml::DataVariable FNativeWebUIData::Child(void* Pointer, const Rml::DataAddressEntry& Address)
-{
-	if (TArray<TSharedPtr<FJsonValue>>* Array = GetArray(Pointer))
-	{
-		if (Address.name == "size")
-		{
-			return Rml::MakeLiteralIntVariable(Array->Num());
-		}
-		return Array->IsValidIndex(Address.index)
-			? Rml::DataVariable(this, &(*Array)[Address.index]) : Rml::DataVariable();
-	}
-
-	const TSharedPtr<FJsonObject>* Object = nullptr;
-	const TSharedPtr<FJsonValue>& Value = GetSlot(Pointer);
-	if (Value && Value->TryGetObject(Object))
-	{
-		// Blueprint struct members may contain spaces, which markup cannot, and JSON conversion changes their case.
-		const FString Name = FromRml(Address.name);
-		for (auto& Field : (*Object)->Values)
-		{
-			if (FString(*Field.Key).Replace(TEXT(" "), TEXT("")).Equals(Name, ESearchCase::IgnoreCase))
-			{
-				return Rml::DataVariable(this, &Field.Value);
-			}
-		}
-	}
-	return Rml::DataVariable();
+	return *Binding;
 }

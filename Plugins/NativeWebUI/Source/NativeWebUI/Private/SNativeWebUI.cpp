@@ -7,7 +7,7 @@
 #include "Internationalization/Culture.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/TextLocalizationManager.h"
-#include "NativeWebUIData.h"
+#include "NativeWebUIBinding.h"
 #include "NativeWebUIDocument.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
@@ -60,7 +60,7 @@ public:
 			Name = ToRml(FString::Printf(TEXT("NativeWebUI_%d"), NextId++));
 			Context = Rml::CreateContext(Name, Rml::Vector2i(1, 1), nullptr, &*TextInput);
 			TextInput->SetContext(Context);
-			Data->Attach(*Context);
+			Data->GetBinding().Attach(*Context);
 			Context->AddEventListener("load", this, true);
 		}
 	}
@@ -91,7 +91,7 @@ public:
 		SeenReload = LastReload;
 #endif
 		return Process([this](Rml::Context& Active) {
-			Data->Flush(Active);
+			Data->GetBinding().Flush(Active);
 #if WITH_EDITOR
 			// Stylesheets may have been edited since the last load.
 			Rml::Factory::ClearStyleSheetCache();
@@ -248,7 +248,7 @@ private:
 		{
 			Data->SetValue(Pair.Key, Pair.Value);
 		}
-		Data->Flush(*Context);
+		Data->GetBinding().Flush(*Context);
 	}
 
 	Rml::String Name;
@@ -363,7 +363,7 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 {
 	// A handler may remove this widget.
 	const TSharedRef<SWidget> KeepAlive = AsShared();
-	const TArray<TPair<FString, TSharedPtr<FJsonValue>>> Events = MoveTemp(View->Data->PendingEvents);
+	const TArray<TPair<FString, TSharedPtr<FJsonValue>>> Events = MoveTemp(View->Data->GetBinding().PendingEvents);
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& Event : Events)
 	{
 		if (Event.Value)
@@ -379,7 +379,7 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 	View->Process([&](Rml::Context& Context) {
 		Context.SetDimensions(Rml::Vector2i(FMath::Max(1, FMath::RoundToInt32(Size.X)), FMath::Max(1, FMath::RoundToInt32(Size.Y))));
 		Context.SetDensityIndependentPixelRatio(Geometry.Scale);
-		View->Data->Flush(Context);
+		View->Data->GetBinding().Flush(Context);
 		return Context.Update();
 	});
 	View->TextInput->Update(SharedThis(this), Geometry);

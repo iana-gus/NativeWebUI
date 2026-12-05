@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "NativeWebUIData.h"
 #include "RmlUiIncludes.h"
 
 #include <map>
@@ -10,13 +11,13 @@
 class FJsonValue;
 
 /**
- * Named values that markup can show, such as {{health}}. Exposes JSON values to RmlUi's data binding, and outlives the Slate
- * widget so that values can be set before a UMG widget is on screen and survive its removal.
+ * The values of an FNativeWebUIData, which keeps RmlUi out of its public header. Exposes JSON values to RmlUi's data binding.
+ * Changes are tracked once, not for each context, so only one context at a time receives them.
  */
-class FNativeWebUIData final : private Rml::VariableDefinition
+class FNativeWebUIBinding final : private Rml::VariableDefinition
 {
 public:
-	FNativeWebUIData() : VariableDefinition(Rml::DataVariableType::Scalar) {}
+	FNativeWebUIBinding() : VariableDefinition(Rml::DataVariableType::Scalar) {}
 
 	void SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value);
 	TSharedPtr<FJsonValue> GetValue(const FString& Name) const;

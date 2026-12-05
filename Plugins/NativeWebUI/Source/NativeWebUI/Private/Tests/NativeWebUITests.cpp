@@ -17,7 +17,7 @@
 #include "Internationalization/TextLocalizationManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "NativeWebUIData.h"
+#include "NativeWebUIBinding.h"
 #include "NativeWebUITextInput.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
@@ -255,7 +255,7 @@ bool FNativeWebUIInputMethodTest::RunTest(const FString&)
 	Rml::Context* Context = Rml::CreateContext("InputMethodTest", Rml::Vector2i(400, 200), nullptr, &*Input);
 	Input->SetContext(Context);
 	const TSharedRef<FNativeWebUIData> Data = MakeShared<FNativeWebUIData>();
-	Data->Attach(*Context);
+	Data->GetBinding().Attach(*Context);
 	Rml::ElementDocument* Document = Context->LoadDocumentFromMemory(R"(<rml><head><style>
 		body { font-family: Roboto; font-size: 20px; } input { display: block; width: 200px; height: 30px; }
 		</style></head><body><input id="name" type="text" maxlength="6" value="a"/><input id="other" type="text" value="x"/></body></rml>)");

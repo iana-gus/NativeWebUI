@@ -47,7 +47,7 @@ function setAttributes({ element }: Instance, oldProps: Props, newProps: Props) 
 	try {
 		for (const name of names.sort((a, b) => attributeOrder(a) - attributeOrder(b))) {
 			const value = newProps[name];
-			if (value === oldProps[name] || name === "children" || name === "autoFocus" || isEvent(name)) {
+			if (value === oldProps[name] || name === "children" || name === "ref" || name === "autoFocus" || isEvent(name)) {
 				continue;
 			}
 			if (name === "style") {

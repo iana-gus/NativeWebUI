@@ -5,6 +5,9 @@ browser. React and TypeScript support is at the proof-of-concept stage.
 
 **Status:** early experiment. Unreal Engine 5.8, tested on Windows only.
 
+This page gets you started. The [guide](docs/guide.md) covers everything the plugin can do, and the
+[style guide](docs/styles.md) lists the stylesheet properties that work.
+
 ## Try the demo
 
 1. Open `NativeWebUI.uproject` with Unreal Engine 5.8 and let it compile the modules.
