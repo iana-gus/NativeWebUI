@@ -31,7 +31,9 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 - **Script events wait for the widget's next tick.** No script is running by then, so a handler can safely close the widget.
 - **Each document is drawn to a texture, which Slate shows like any image.** Gradients, shadows and rounded clipping need
   shaders and layers of their own, while clipping, fading and rotating the widget stay Slate's job. The cost is a texture
-  as large as the widget, drawn again every frame.
+  as large as the widget.
+- **A document is only drawn again when something in it changes.** The renderer compares a hash of everything that would be drawn
+  with the last one. Anything new that affects the picture must be added to that hash, or the screen will show an old picture.
 - **Documents are drawn in premultiplied sRGB.** Browsers blend in sRGB. The finished texture has straight alpha, as Slate expects.
 - **Shaders have their own module.** Unreal needs it before the engine starts, which is too early for the rest of the plugin.
 - **Box shadows are corrected while recording.** RmlUi clips a shadow before blurring it, which leaves it too faint.

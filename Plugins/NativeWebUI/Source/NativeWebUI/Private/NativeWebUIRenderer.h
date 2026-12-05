@@ -12,7 +12,7 @@ struct FGeometry;
 
 /**
  * Draws RmlUi contexts. Records what RmlUi draws, draws it on the render thread with FNativeWebUICanvas, and gives Slate the result
- * as a texture.
+ * as a texture. A recording that matches the last one is not drawn again.
  */
 class FNativeWebUIRenderer final : public Rml::RenderInterface
 {
@@ -54,6 +54,8 @@ private:
 	struct FTarget;
 	using FCommand = TUniqueFunction<void(FNativeWebUICanvas&)>;
 
+	/** Adds values that affect the picture to RecordingHash. */
+	void AddToHash(TConstArrayView<uint64> Values);
 	void AddMesh(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, bool bClipShape);
 	/** Adds the triangles since the last call to the recording, with the current appearance. */
 	void Flush();
@@ -61,10 +63,13 @@ private:
 	FIntRect GetRegion() const;
 
 	TMap<const Rml::Context*, TUniquePtr<FTarget>> Targets;
+	/** Changes whenever a texture or gradient is created or released, because a new one can have the address of an old one. */
+	uint64 ResourceVersion = 0;
 
 	// State below is only meaningful while painting.
 	Rml::Context* PaintedContext = nullptr;
 	TArray<FCommand> Commands;
+	uint64 RecordingHash = 0;
 	TArray<FNativeWebUIVertex> Vertices;
 	TArray<uint32> Indices;
 	FNativeWebUIDraw Batch;

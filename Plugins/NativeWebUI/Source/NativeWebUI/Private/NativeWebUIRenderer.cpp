@@ -4,6 +4,7 @@
 
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Hash/CityHash.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Layout/Geometry.h"
@@ -21,6 +22,11 @@ namespace
 {
 	/** The largest texture for an element with a box shadow, in pixels per side. Larger elements are distorted. */
 	constexpr int32 MaxShadowSize = 4096;
+
+	uint64 Pack(FIntPoint Point)
+	{
+		return static_cast<uint64>(static_cast<uint32>(Point.X)) << 32 | static_cast<uint32>(Point.Y);
+	}
 }
 
 struct FNativeWebUIRenderer::FTexture
@@ -56,6 +62,7 @@ struct FNativeWebUIRenderer::FTarget
 
 	TStrongObjectPtr<UTextureRenderTarget2D> Texture;
 	FSlateBrush Brush;
+	uint64 DrawnHash = 0;
 };
 
 FNativeWebUIRenderer::FNativeWebUIRenderer() = default;
@@ -77,19 +84,27 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	Flush();
 	PaintedContext = nullptr;
 
-	ENQUEUE_RENDER_COMMAND(NativeWebUIPaint)(
-		[Size, Target = Target->Texture->GameThread_GetRenderTargetResource(), Commands = MoveTemp(Commands), Vertices = MoveTemp(Vertices),
-			Indices = MoveTemp(Indices)](FRHICommandListImmediate& RHICmdList) mutable
-		{
-			FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("NativeWebUI"));
-			FNativeWebUICanvas Canvas(GraphBuilder, Size, Vertices, Indices);
-			for (FCommand& Command : Commands)
+	FTextureRenderTargetResource* Resource = Target->Texture->GameThread_GetRenderTargetResource();
+	AddToHash({ Pack(Size), reinterpret_cast<uint64>(Resource), ResourceVersion,
+		CityHash64(reinterpret_cast<const char*>(Vertices.GetData()), Vertices.NumBytes()),
+		CityHash64(reinterpret_cast<const char*>(Indices.GetData()), Indices.NumBytes()) });
+	if (RecordingHash != Target->DrawnHash)
+	{
+		Target->DrawnHash = RecordingHash;
+		ENQUEUE_RENDER_COMMAND(NativeWebUIPaint)(
+			[Size, Resource, Commands = MoveTemp(Commands), Vertices = MoveTemp(Vertices), Indices = MoveTemp(Indices)](FRHICommandListImmediate& RHICmdList) mutable
 			{
-				Command(Canvas);
-			}
-			Canvas.Finish(Target->GetRenderTargetTexture());
-			GraphBuilder.Execute();
-		});
+				FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("NativeWebUI"));
+				FNativeWebUICanvas Canvas(GraphBuilder, Size, Vertices, Indices);
+				for (FCommand& Command : Commands)
+				{
+					Command(Canvas);
+				}
+				Canvas.Finish(Resource->GetRenderTargetTexture());
+				GraphBuilder.Execute();
+			});
+	}
+	RecordingHash = 0;
 	Commands.Reset();
 	Vertices.Reset();
 	Indices.Reset();
@@ -114,6 +129,11 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 void FNativeWebUIRenderer::Release(const Rml::Context& Context)
 {
 	Targets.Remove(&Context);
+}
+
+void FNativeWebUIRenderer::AddToHash(TConstArrayView<uint64> Values)
+{
+	RecordingHash = CityHash64WithSeed(reinterpret_cast<const char*>(Values.GetData()), Values.NumBytes(), RecordingHash);
 }
 
 FIntRect FNativeWebUIRenderer::GetRegion() const
@@ -141,6 +161,10 @@ void FNativeWebUIRenderer::Flush()
 	{
 		InverseClipped = FInverseClipped{ Commands.Num(), Draw };
 	}
+	// The number of loaded mips changes when a streamed texture becomes sharper.
+	AddToHash({ Pack(Draw.Region.Min), Pack(Draw.Region.Max), static_cast<uint64>(Draw.FirstIndex), static_cast<uint64>(Draw.NumIndices), Draw.bClip,
+		reinterpret_cast<uint64>(Draw.Texture), reinterpret_cast<uint64>(Draw.SavedLayer.Get()), reinterpret_cast<uint64>(Draw.Gradient.Get()),
+		Draw.bTiled, BatchTexture && BatchTexture->Texture ? static_cast<uint64>(BatchTexture->Texture->GetNumResidentMips()) : 0 });
 	Commands.Add([Draw](FNativeWebUICanvas& Canvas) { Canvas.Draw(Draw); });
 }
 
@@ -234,6 +258,7 @@ Rml::TextureHandle FNativeWebUIRenderer::LoadTexture(Rml::Vector2i& OutSize, con
 	{
 		return 0;
 	}
+	++ResourceVersion;
 	OutSize = Rml::Vector2i(Texture->GetSizeX(), Texture->GetSizeY());
 	return reinterpret_cast<Rml::TextureHandle>(new FTexture{ TStrongObjectPtr<UTexture2D>(Texture), nullptr, bIsAsset });
 }
@@ -249,6 +274,7 @@ Rml::TextureHandle FNativeWebUIRenderer::GenerateTexture(Rml::Span<const Rml::by
 		Bgra[Offset + 2] = Source[Offset];
 		Bgra[Offset + 3] = Source[Offset + 3];
 	}
+	++ResourceVersion;
 	UTexture2D* Texture = FTexture::Create(Bgra, Size.x, Size.y);
 	return Texture ? reinterpret_cast<Rml::TextureHandle>(new FTexture{ TStrongObjectPtr<UTexture2D>(Texture) }) : 0;
 }
@@ -262,6 +288,7 @@ void FNativeWebUIRenderer::ReleaseTexture(Rml::TextureHandle Handle)
 		BatchTexture = nullptr;
 		Batch = FNativeWebUIDraw{ .FirstIndex = Batch.FirstIndex, .bClip = Batch.bClip };
 	}
+	++ResourceVersion;
 	if (Texture->SavedLayer)
 	{
 		// The render thread owns the pool that the layer returns to.
@@ -320,6 +347,7 @@ void FNativeWebUIRenderer::RenderToClipMask(Rml::ClipMaskOperation Operation, Rm
 	const ENativeWebUIClip Clip = Operation == Rml::ClipMaskOperation::Set ? ENativeWebUIClip::Set
 		: Operation == Rml::ClipMaskOperation::SetInverse ? ENativeWebUIClip::SetInverse : ENativeWebUIClip::Intersect;
 	bInverseClip = Clip == ENativeWebUIClip::SetInverse;
+	AddToHash({ 'Clip', static_cast<uint64>(Clip), static_cast<uint64>(Shape.FirstIndex), static_cast<uint64>(Shape.NumIndices) });
 	Commands.Add([Shape, Clip](FNativeWebUICanvas& Canvas) { Canvas.DrawClip(Shape, Clip); });
 }
 
@@ -330,6 +358,7 @@ Rml::LayerHandle FNativeWebUIRenderer::PushLayer()
 	const Rml::Vector2i ContextSize = PaintedContext->GetDimensions();
 	FIntPoint Size(ContextSize.x, ContextSize.y);
 	Size = Scissor ? Size.ComponentMax(Scissor->Max) : Size;
+	AddToHash({ 'Push', Pack(Size) });
 	Commands.Add([Size](FNativeWebUICanvas& Canvas) { Canvas.PushLayer(Size); });
 	return ++TopLayer;
 }
@@ -373,6 +402,7 @@ void FNativeWebUIRenderer::CompositeLayers(Rml::LayerHandle Source, Rml::LayerHa
 		InverseClipped.Reset();
 	}
 
+	AddToHash({ 'Blnd', Source, Destination, Pack(GetRegion().Min), Pack(GetRegion().Max), Batch.bClip, FMath::AsUInt(BlurSigma) });
 	Commands.Add([Source, Destination, Region = GetRegion(), bClip = Batch.bClip, BlurSigma, Surroundings](FNativeWebUICanvas& Canvas) {
 		Canvas.Blend(Source, Destination, Region, bClip, BlurSigma, Surroundings);
 	});
@@ -382,12 +412,14 @@ void FNativeWebUIRenderer::PopLayer()
 {
 	Flush();
 	--TopLayer;
+	AddToHash({ 'Pop' });
 	Commands.Add([](FNativeWebUICanvas& Canvas) { Canvas.PopLayer(); });
 }
 
 Rml::TextureHandle FNativeWebUIRenderer::SaveLayerAsTexture()
 {
 	Flush();
+	++ResourceVersion;
 	FTexture* Texture = new FTexture{ nullptr, MakeShared<TRefCountPtr<IPooledRenderTarget>>() };
 	Commands.Add([Region = GetRegion(), Destination = Texture->SavedLayer](FNativeWebUICanvas& Canvas) { Canvas.SaveLayer(Region, Destination); });
 	return reinterpret_cast<Rml::TextureHandle>(Texture);
@@ -409,6 +441,7 @@ Rml::CompiledShaderHandle FNativeWebUIRenderer::CompileShader(const Rml::String&
 		const Rml::Vector2f Value = Rml::Get(Parameters, Key, Rml::Vector2f(0.0f));
 		return FVector2f(Value.x, Value.y);
 	};
+	++ResourceVersion;
 	TSharedPtr<FNativeWebUIGradient> Gradient = MakeShared<FNativeWebUIGradient>();
 	if (Name == "linear-gradient")
 	{
@@ -463,5 +496,6 @@ void FNativeWebUIRenderer::RenderShader(Rml::CompiledShaderHandle Shader, Rml::C
 
 void FNativeWebUIRenderer::ReleaseShader(Rml::CompiledShaderHandle Shader)
 {
+	++ResourceVersion;
 	delete reinterpret_cast<TSharedPtr<const FNativeWebUIGradient>*>(Shader);
 }

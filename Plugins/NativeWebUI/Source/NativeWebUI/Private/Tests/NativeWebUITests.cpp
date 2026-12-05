@@ -402,6 +402,37 @@ bool FNativeWebUIImageTest::RunTest(const FString&)
 	return true;
 }
 
+/** Documents are only drawn again after a change, so each kind of change must be noticed. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIRedrawTest, "NativeWebUI.Redraw",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIRedrawTest::RunTest(const FString&)
+{
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #ffffff; }
+		div { position: absolute; top: 10px; width: 60px; height: 60px; }
+		#flat { left: 10px; background-color: #ff0000; }
+		#gradient { left: 80px; decorator: linear-gradient(#ff0000, #ff0000); }
+		#clip { left: 150px; overflow: hidden; }
+		#inner { position: static; display: block; background-color: #ff0000; }
+		</style></head><body><div id="flat"/><div id="gradient"/><div id="clip"><div id="inner"/></div></body></rml>)"));
+	const FScreenshot Before(*this, Widget, TEXT("RedrawBefore.png"));
+	Before.Expect(TEXT("Colour"), 40, 40, FColor(255, 0, 0));
+	Before.Expect(TEXT("Gradient"), 110, 40, FColor(255, 0, 0));
+	Before.Expect(TEXT("Clipped"), 180, 60, FColor(255, 0, 0));
+
+	Widget->SetElementStyle(TEXT("flat"), TEXT("background-color"), TEXT("#0000ff"));
+	const FScreenshot Color(*this, Widget, TEXT("RedrawColor.png"));
+	Color.Expect(TEXT("Changed colour"), 40, 40, FColor(0, 0, 255));
+	Widget->SetElementStyle(TEXT("gradient"), TEXT("decorator"), TEXT("linear-gradient(#0000ff, #0000ff)"));
+	const FScreenshot Gradient(*this, Widget, TEXT("RedrawGradient.png"));
+	Gradient.Expect(TEXT("Changed gradient"), 110, 40, FColor(0, 0, 255));
+	Widget->SetElementStyle(TEXT("clip"), TEXT("height"), TEXT("30px"));
+	const FScreenshot Clip(*this, Widget, TEXT("RedrawClip.png"));
+	Clip.Expect(TEXT("Changed clipping"), 180, 60, FColor::White);
+	return true;
+}
+
 /** Gradients, rounded clipping, box shadows and blur. */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIEffectsTest, "NativeWebUI.Effects",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
