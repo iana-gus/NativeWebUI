@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GenericPlatform/ITextInputMethodSystem.h"
+#include "Layout/Geometry.h"
+#include "NativeWebUIRuntime.h"
+
+class SWidget;
+
+/** Lets the player type into one view's text fields with an input method editor (IME), as Chinese, Japanese and Korean need. */
+class FNativeWebUITextInput final : public ITextInputMethodContext, public Rml::TextInputHandler, public TSharedFromThis<FNativeWebUITextInput>
+{
+public:
+	explicit FNativeWebUITextInput(FNativeWebUIOutput& InOutput)
+		: Output(InOutput)
+	{
+	}
+
+	void SetContext(Rml::Context* InContext) { Context = InContext; }
+
+	/** Starts or stops the input method as needed, and reports changes to it. Call every frame. */
+	void Update(const TSharedRef<SWidget>& InWidget, const FGeometry& InGeometry);
+
+	/** Call when the widget loses the keyboard. Text that is being composed stays as it is. */
+	void Stop();
+
+	/** Call before the view is destroyed. */
+	void Unregister();
+
+	virtual void OnActivate(Rml::TextInputContext* InField) override;
+	virtual void OnDeactivate(Rml::TextInputContext* InField) override;
+	virtual void OnDestroy(Rml::TextInputContext* InField) override;
+
+	// Positions are in UTF-16 units here, but in whole characters in RmlUi.
+	virtual bool IsComposing() override { return bIsComposing; }
+	virtual bool IsReadOnly() override { return !Field; }
+	virtual uint32 GetTextLength() override { return GetText().Len(); }
+	virtual void GetSelectionRange(uint32& OutBegin, uint32& OutLength, ECaretPosition& OutCaret) override;
+	virtual void SetSelectionRange(const uint32 Begin, const uint32 Length, const ECaretPosition Caret) override;
+	virtual void GetTextInRange(const uint32 Begin, const uint32 Length, FString& OutText) override { OutText = GetText().Mid(Begin, Length); }
+	virtual void SetTextInRange(const uint32 Begin, const uint32 Length, const FString& Text) override;
+	virtual int32 GetCharacterIndexFromPoint(const FVector2D&) override { return INDEX_NONE; }
+	virtual bool GetTextBounds(const uint32 Begin, const uint32 Length, FVector2D& OutPosition, FVector2D& OutSize) override;
+	virtual void GetScreenBounds(FVector2D& OutPosition, FVector2D& OutSize) override;
+	virtual TSharedPtr<FGenericWindow> GetWindow() override;
+	virtual void BeginComposition() override { bIsComposing = true; }
+	virtual void UpdateCompositionRange(const int32 Begin, const uint32 Length) override;
+	virtual void EndComposition() override;
+
+private:
+	FString GetText() const;
+	void ShowComposition();
+
+	/** Remembers what the input method knows, so that only other changes are reported to it. */
+	void Remember();
+
+	FNativeWebUIOutput& Output;
+	Rml::Context* Context = nullptr;
+
+	/** The focused text field. Null if there is none. */
+	Rml::TextInputContext* Field = nullptr;
+
+	TWeakPtr<SWidget> Widget;
+	FGeometry Geometry;
+	TSharedPtr<ITextInputMethodChangeNotifier> Notifier;
+	bool bIsRegistered = false;
+	bool bIsActive = false;
+	bool bIsComposing = false;
+	int32 CompositionBegin = 0;
+	int32 CompositionLength = 0;
+
+	FString KnownText;
+	FIntPoint KnownSelection = FIntPoint::ZeroValue;
+	FBox2f KnownCaret = FBox2f(ForceInit);
+};

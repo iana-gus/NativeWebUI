@@ -2,7 +2,7 @@
 
 /// <reference path="native.d.ts" />
 
-import { createContext, useSyncExternalStore, type ReactNode } from "react";
+import { cloneElement, createContext, isValidElement, useSyncExternalStore, type ReactNode } from "react";
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, NoEventPriority } from "react-reconciler/constants";
 
@@ -195,8 +195,13 @@ export function render(node: ReactNode, id: string) {
 	const logError = (error: unknown) => console.error(error);
 	const root = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "", logError, logError, logError, () => {}, null);
 	// Render now, so that the first frame is complete.
-	reconciler.updateContainerSync(node, root, null, null);
-	reconciler.flushSyncWork();
+	const update = (newNode: ReactNode) => {
+		reconciler.updateContainerSync(newNode, root, null, null);
+		reconciler.flushSyncWork();
+	};
+	update(node);
+	// React skips an element it has already rendered, but not a copy. Components keep their state.
+	ui.document.addEventListener("languagechange", () => update(isValidElement(node) ? cloneElement(node) : node));
 }
 
 const values = new Map<string, { json: string | null; value: unknown }>();

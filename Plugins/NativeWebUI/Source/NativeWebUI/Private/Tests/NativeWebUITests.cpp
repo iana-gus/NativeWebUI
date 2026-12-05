@@ -11,8 +11,14 @@
 #include "HAL/FileManager.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
+#include "Internationalization/Culture.h"
+#include "Internationalization/Internationalization.h"
+#include "Internationalization/PolyglotTextData.h"
+#include "Internationalization/TextLocalizationManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "NativeWebUIData.h"
+#include "NativeWebUITextInput.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
 #include "Widgets/Colors/SColorBlock.h"
@@ -189,6 +195,116 @@ bool FNativeWebUIPreviewTest::RunTest(const FString&)
 	return true;
 }
 #endif
+
+/** Markup and scripts show the current language, including after it changes. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUITranslationTest, "NativeWebUI.Translation",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUITranslationTest::RunTest(const FString&)
+{
+	const auto Translate = [](const TCHAR* Key, const TCHAR* English, const TCHAR* French) {
+		FPolyglotTextData Text(ELocalizedTextSourceCategory::Engine, TEXT("NativeWebUITest"), Key, English, TEXT("en"));
+		Text.AddLocalizedString(TEXT("fr"), French);
+		FTextLocalizationManager::Get().RegisterPolyglotTextData(Text);
+	};
+	Translate(TEXT("Ammo"), TEXT("Bullets: {{ammo}}"), TEXT("{{ammo}} balles"));
+	Translate(TEXT("Play"), TEXT("Play"), TEXT("Jouer"));
+
+	const FString Language = FInternationalization::Get().GetCurrentLanguage()->GetName();
+	ON_SCOPE_EXIT { FInternationalization::Get().SetCurrentLanguage(Language); };
+	FInternationalization::Get().SetCurrentLanguage(TEXT("en"));
+
+	TSharedRef<SNativeWebUI> Markup = SNew(SNativeWebUI);
+	Markup->SetValue(TEXT("ammo"), MakeShared<FJsonValueNumber>(5));
+	Markup->LoadMarkup(TEXT(R"(<rml><head><style>body { font-family: Roboto; }</style></head><body>
+		<p id="ammo">(NSLOCTEXT("NativeWebUITest", "Ammo", "Bullets: {{ammo}}"))</p>
+		</body></rml>)"));
+	TSharedRef<SNativeWebUI> Script = SNew(SNativeWebUI);
+	Script->LoadMarkup(TEXT(R"(<rml><head><script>
+		const label = ui.createText("");
+		ui.getElementById("play").insertBefore(label, null);
+		let changes = 0;
+		const show = () => label.setText(NSLOCTEXT("NativeWebUITest", "Play", "Play") + changes++);
+		ui.document.addEventListener("languagechange", show);
+		show();
+		</script><style>body { font-family: Roboto; }</style></head><body><p id="play"/></body></rml>)"));
+
+	Markup->Tick(MakePageGeometry(), 0, 0);
+	Script->Tick(MakePageGeometry(), 0, 0);
+	TestEqual(TEXT("English markup"), Markup->GetElementMarkup(TEXT("ammo")), FString(TEXT("(Bullets: 5)")));
+	TestEqual(TEXT("English script"), Script->GetElementMarkup(TEXT("play")), FString(TEXT("Play0")));
+
+	FInternationalization::Get().SetCurrentLanguage(TEXT("fr"));
+	Markup->Tick(MakePageGeometry(), 0, 0);
+	Script->Tick(MakePageGeometry(), 0, 0);
+	TestEqual(TEXT("French markup"), Markup->GetElementMarkup(TEXT("ammo")), FString(TEXT("(5 balles)")));
+	TestEqual(TEXT("French script keeps its state"), Script->GetElementMarkup(TEXT("play")), FString(TEXT("Jouer1")));
+	return true;
+}
+
+/** Makes the same calls as Windows does while the player composes text. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIInputMethodTest, "NativeWebUI.InputMethod",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIInputMethodTest::RunTest(const FString&)
+{
+	if (!FNativeWebUIRuntime::Get())
+	{
+		return false;
+	}
+	FNativeWebUIOutput Output;
+	const TSharedRef<FNativeWebUITextInput> Input = MakeShared<FNativeWebUITextInput>(Output);
+	Rml::Context* Context = Rml::CreateContext("InputMethodTest", Rml::Vector2i(400, 200), nullptr, &*Input);
+	Input->SetContext(Context);
+	const TSharedRef<FNativeWebUIData> Data = MakeShared<FNativeWebUIData>();
+	Data->Attach(*Context);
+	Rml::ElementDocument* Document = Context->LoadDocumentFromMemory(R"(<rml><head><style>
+		body { font-family: Roboto; font-size: 20px; } input { display: block; width: 200px; height: 30px; }
+		</style></head><body><input id="name" type="text" maxlength="6" value="a"/><input id="other" type="text" value="x"/></body></rml>)");
+	Document->Show();
+	Context->Update();
+	Rml::Element* Name = Document->GetElementById("name");
+	const auto GetValue = [Name] { return FromRml(Name->GetAttribute<Rml::String>("value", "")); };
+
+	TestTrue(TEXT("Read-only without a field"), Input->IsReadOnly());
+	Name->Focus();
+	TestFalse(TEXT("Writable"), Input->IsReadOnly());
+
+	// Characters outside the basic plane take two units in Unreal's strings.
+	const FString Emoji = UTF8_TO_TCHAR("\xF0\x9F\x98\x80");
+	Input->SetTextInRange(0, 1, Emoji + TEXT("b"));
+	TestEqual(TEXT("Replaced"), GetValue(), Emoji + TEXT("b"));
+	Input->BeginComposition();
+	Input->UpdateCompositionRange(2, 0);
+	Input->SetTextInRange(2, 0, TEXT("ni"));
+	Input->UpdateCompositionRange(2, 2);
+	TestEqual(TEXT("Composing"), GetValue(), Emoji + TEXT("nib"));
+	Context->Update();
+	Input->SetTextInRange(2, 2, TEXT("\u4F60"));
+	Input->EndComposition();
+	TestEqual(TEXT("Composed"), GetValue(), Emoji + TEXT("\u4F60b"));
+	uint32 Begin = 0;
+	uint32 Length = 0;
+	ITextInputMethodContext::ECaretPosition Caret;
+	Input->GetSelectionRange(Begin, Length, Caret);
+	TestEqual(TEXT("Caret"), Begin, 3u);
+	TestTrue(TEXT("Caret position is known"), Output.Caret.Min.X > 20 && Output.Caret.GetSize().Y > 10);
+
+	Input->SetTextInRange(3, 1, TEXT(""));
+	TestEqual(TEXT("Deleted"), GetValue(), Emoji + TEXT("\u4F60"));
+	Input->SetTextInRange(3, 0, TEXT("12345678"));
+	TestEqual(TEXT("Limited"), GetValue(), Emoji + TEXT("\u4F601234"));
+
+	// Moving to another field keeps what was being composed.
+	Input->BeginComposition();
+	Document->GetElementById("other")->Focus();
+	TestEqual(TEXT("Other field"), Input->GetTextLength(), 1u);
+	Document->Close();
+	Context->Update();
+	TestTrue(TEXT("Read-only after closing"), Input->IsReadOnly());
+	Input->SetTextInRange(0, 0, TEXT("ignored"));
+	Input->Unregister();
+	Rml::RemoveContext("InputMethodTest");
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIScriptTest, "NativeWebUI.Script",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
@@ -399,6 +515,36 @@ bool FNativeWebUIImageTest::RunTest(const FString&)
 	Screenshot.Expect(TEXT("First pixel of a tile"), 150, 40, FColor(227, 177, 127));
 	Screenshot.Expect(TEXT("Same pixel of the next tile"), 154, 40, FColor(227, 177, 127));
 	Screenshot.Expect(TEXT("Last pixel of a tile"), 157, 40, FColor(0, 0, 255));
+	return true;
+}
+
+/** Characters that the document's font lacks come from the engine's fallback fonts. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUILanguagesTest, "NativeWebUI.Languages",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUILanguagesTest::RunTest(const FString&)
+{
+	const FString Language = FInternationalization::Get().GetCurrentLanguage()->GetName();
+	ON_SCOPE_EXIT { FInternationalization::Get().SetCurrentLanguage(Language); };
+	FInternationalization::Get().SetCurrentLanguage(TEXT("ja"));
+
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; font-family: Roboto; font-size: 20px; background-color: #ffffff; color: #000000; }
+		p { display: block; } span { display: inline-block; }
+		#box { width: 100px; }
+		</style></head><body>
+		<p><span id="chinese">你好</span> <b>你好</b> こんにちは</p>
+		<p><span id="korean">안녕</span></p>
+		<p><span id="thai">สวัสดี</span></p>
+		<p>Привет Γειά</p>
+		<p id="box">こんにちはこんにちは</p>
+		</body></rml>)"));
+	const FScreenshot Screenshot(*this, Widget, TEXT("Languages.png"));
+	const auto GetSize = [&](const TCHAR* Id) { return Widget->GetElementBounds(Id).Get(FBox2f(ForceInit)).GetSize(); };
+	TestTrue(TEXT("Chinese"), FMath::IsNearlyEqual(GetSize(TEXT("chinese")).X, 40.0f, 3.0f));
+	TestTrue(TEXT("Korean"), GetSize(TEXT("korean")).X > 30);
+	TestTrue(TEXT("Thai"), GetSize(TEXT("thai")).X > 20);
+	TestTrue(TEXT("Long Japanese text uses two lines"), GetSize(TEXT("box")).Y > GetSize(TEXT("chinese")).Y * 1.8f);
 	return true;
 }
 

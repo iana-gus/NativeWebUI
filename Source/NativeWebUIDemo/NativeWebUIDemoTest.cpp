@@ -12,6 +12,10 @@
 #include "Framework/Application/SlateApplication.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
+#include "Internationalization/Culture.h"
+#include "Internationalization/Internationalization.h"
+#include "Internationalization/PolyglotTextData.h"
+#include "Internationalization/TextLocalizationManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIWidget.h"
@@ -165,6 +169,19 @@ bool FNativeWebUIPauseMenuTest::RunTest(const FString&)
 	Step([this] {
 		TestEqual(TEXT("Name in the game"), GEngine->GameViewport->GetWorld()->GetFirstPlayerController()->PlayerState->GetPlayerName(), FString(TEXT("Jnna")));
 		SaveScreenshot(TEXT("PauseMenuSettings.png"));
+	});
+	// The menu stays on the same page when the language changes.
+	Step([] {
+		FPolyglotTextData Back(ELocalizedTextSourceCategory::Game, TEXT("PauseMenu"), TEXT("Back"), TEXT("Back"), TEXT("en"));
+		Back.AddLocalizedString(TEXT("ja"), TEXT("戻る"));
+		FTextLocalizationManager::Get().RegisterPolyglotTextData(Back);
+		FInternationalization::Get().SetCurrentLanguage(TEXT("ja"));
+	});
+	Step([this] {
+		const UNativeWebUIWidget* Widget = FindWidget(Menu);
+		TestEqual(TEXT("Translated"), Widget ? StaticCastSharedPtr<SNativeWebUI>(Widget->GetCachedWidget())->GetElementMarkup(TEXT("back")) : FString(), FString(TEXT("戻る")));
+		SaveScreenshot(TEXT("PauseMenuJapanese.png"));
+		FInternationalization::Get().SetCurrentLanguage(TEXT("en"));
 	});
 	Type(FString::ChrN(30, TEXT('x')));
 	CheckValue(TEXT("playerName"), TEXT("Jxxxxxxxxxxxxxxxxnna"));

@@ -40,7 +40,10 @@ public:
 	/** Returns null if no value has that name. */
 	TSharedPtr<FJsonValue> GetValue(const FString& Name) const;
 
-	/** Change an element of the current document. Return false if no element has that id. */
+	/**
+	 * Change an element of the current document. Return false if no element has that id. If the markup contains NSLOCTEXT, changing the
+	 * language loads the document again, which undoes these changes.
+	 */
 	bool SetElementText(const FString& ElementId, const FString& Text);
 	bool SetElementClass(const FString& ElementId, const FString& ClassName, bool bEnabled);
 	bool SetElementStyle(const FString& ElementId, const FString& Property, const FString& Value);
@@ -73,6 +76,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event) override;
+	virtual void OnFocusLost(const FFocusEvent& Event) override;
 	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
 
 private:

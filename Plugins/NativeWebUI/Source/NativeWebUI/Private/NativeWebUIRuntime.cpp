@@ -49,11 +49,53 @@ namespace
 			Result = ToRml(Joined);
 		}
 
+		/** Replaces each NSLOCTEXT("Namespace", "Key", "Text") with its text in the current language. */
+		virtual int TranslateString(Rml::String& Result, const Rml::String& Source) override
+		{
+			Result = Source;
+			if (Source.find("NSLOCTEXT(") == Rml::String::npos)
+			{
+				return 0;
+			}
+			const FString Text = FromRml(Source);
+			FString Translated;
+			int32 Count = 0;
+			for (const TCHAR* Cursor = *Text; *Cursor;)
+			{
+				FText Value;
+				const TCHAR* End = FCString::Strncmp(Cursor, TEXT("NSLOCTEXT("), 10) == 0 ? FTextStringHelper::ReadFromBuffer(Cursor, Value) : nullptr;
+				if (End)
+				{
+					Translated += Value.ToString();
+					Cursor = End;
+					++Count;
+				}
+				else
+				{
+					Translated += *Cursor++;
+				}
+			}
+			Result = ToRml(Translated);
+			if (GRuntime && GRuntime->Output)
+			{
+				GRuntime->Output->bHasTranslations |= Count > 0;
+			}
+			return Count;
+		}
+
 		virtual void SetMouseCursor(const Rml::String& Name) override
 		{
-			if (GRuntime && GRuntime->CursorTarget)
+			if (GRuntime && GRuntime->Output)
 			{
-				*GRuntime->CursorTarget = FromRml(Name);
+				GRuntime->Output->Cursor = FromRml(Name);
+			}
+		}
+
+		virtual void ActivateKeyboard(Rml::Vector2f Caret, float LineHeight) override
+		{
+			if (GRuntime && GRuntime->Output)
+			{
+				GRuntime->Output->Caret = FBox2f(FVector2f(Caret.x, Caret.y), FVector2f(Caret.x + 1, Caret.y + LineHeight));
 			}
 		}
 
@@ -128,6 +170,11 @@ FNativeWebUIRuntime* FNativeWebUIRuntime::Get()
 			GRuntime->LoadFont(TEXT("/Engine/Slate/Fonts/Roboto-Italic.ttf"), Family, false, true);
 			GRuntime->LoadFont(TEXT("/Engine/Slate/Fonts/Roboto-BoldItalic.ttf"), Family, true, true);
 		}
+		// Used for characters that a document's own font lacks: Chinese, Japanese, Korean and Thai.
+		for (const TCHAR* Family : { TEXT("DroidSansFallback"), TEXT("NotoSansThai-Regular") })
+		{
+			GRuntime->LoadFont(FString::Printf(TEXT("/Engine/Slate/Fonts/%s.ttf"), Family), Family, false, false, true);
+		}
 	}
 	return GRuntime.Get();
 }
@@ -160,10 +207,10 @@ FNativeWebUIRuntime::~FNativeWebUIRuntime()
 	Rml::Shutdown();
 }
 
-bool FNativeWebUIRuntime::LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic)
+bool FNativeWebUIRuntime::LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic, bool bIsFallback)
 {
 	return Rml::LoadFontFace(ToRml(Path), ToRml(Family), bItalic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal,
-		bBold ? Rml::Style::FontWeight::Bold : Rml::Style::FontWeight::Normal);
+		bBold ? Rml::Style::FontWeight::Bold : Rml::Style::FontWeight::Normal, bIsFallback);
 }
 
 FString FNativeWebUIRuntime::ResolvePath(const FString& Path)

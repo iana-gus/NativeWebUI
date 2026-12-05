@@ -12,7 +12,8 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `FNativeWebUIMesh` | same, private | Smooths curved outlines, since documents are drawn without multisampling |
 | `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread. Its shaders are in `Plugins/NativeWebUI/Shaders` |
 | `FNativeWebUIData` | same, private | Named values shown by markup, kept as JSON |
-| `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, clipboard, logging |
+| `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, translation, clipboard, logging |
+| `FNativeWebUITextInput` | same, private | Connects the focused text field to Unreal's input method system (IME) |
 | `FNativeWebUIDocument` | same, private | Runs the scripts linked from a document |
 | `FNativeWebUIScript` | same, private | JavaScript for one document: elements, events, timers and logging |
 | `native-web-ui` | `Plugins/NativeWebUI/React` | TypeScript package that lets React create and change RmlUi elements |
@@ -42,6 +43,9 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 - **Each document has its own JavaScript engine.** Documents cannot affect each other, and closing one frees everything. The
   cost is about 8 ms and 1.4 MB for each document that uses React (desktop PC, Development build). Sharing an engine is
   possible if games need many at once.
+- **Translated text is written as `NSLOCTEXT`.** Unreal's own tools find it in markup and components, so no custom ones are needed.
+- **A language change only reloads markup that contains translated text.** Otherwise scripts receive `languagechange`, so React
+  keeps its state.
 - **Scripts are built ahead of time.** Node.js is only a development tool. The built files are committed, so the project runs
   without it.
 
@@ -50,5 +54,5 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 1. Native panel, layout, input and UMG widget. Done.
 2. React proof of concept: QuickJS-ng, `react-reconciler`, and one component with state. Done, including gameplay data and events.
 3. Gradients, shadows and rounded clipping through an RHI renderer. Done.
-4. Text: Unreal localisation, IME, right-to-left and fallback fonts.
+4. Text: Unreal localisation, IME and fallback fonts are done. Right-to-left languages need text shaping, which RmlUi's font engine lacks.
 5. A documented CSS subset. Live reload and TypeScript types are done.

@@ -4,10 +4,14 @@
 
 #include "Dom/JsonValue.h"
 #include "InputCoreTypes.h"
+#include "Internationalization/Culture.h"
+#include "Internationalization/Internationalization.h"
+#include "Internationalization/TextLocalizationManager.h"
 #include "NativeWebUIData.h"
 #include "NativeWebUIDocument.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
+#include "NativeWebUITextInput.h"
 
 namespace
 {
@@ -54,7 +58,8 @@ public:
 		{
 			static int32 NextId = 0;
 			Name = ToRml(FString::Printf(TEXT("NativeWebUI_%d"), NextId++));
-			Context = Rml::CreateContext(Name, Rml::Vector2i(1, 1));
+			Context = Rml::CreateContext(Name, Rml::Vector2i(1, 1), nullptr, &*TextInput);
+			TextInput->SetContext(Context);
 			Data->Attach(*Context);
 			Context->AddEventListener("load", this, true);
 		}
@@ -62,6 +67,7 @@ public:
 
 	virtual ~FView() override
 	{
+		TextInput->Unregister();
 		if (GetContext())
 		{
 			FNativeWebUIRuntime::Get()->GetRenderer().Release(*Context);
@@ -72,40 +78,56 @@ public:
 	/** RmlUi stops before the last widgets are destroyed when the engine exits. */
 	Rml::Context* GetContext() const { return FNativeWebUIRuntime::IsRunning() ? Context : nullptr; }
 
-	/** Returns the context to load a document into. In the editor, also makes RmlUi re-read stylesheets edited since the last load. */
-	Rml::Context* BeginLoad() const
+	using FLoader = TFunction<Rml::ElementDocument*(Rml::Context&)>;
+
+	bool Load(const FLoader& InLoader)
 	{
-		Rml::Context* Active = GetContext();
-		if (Active)
-		{
-			Data->Flush(*Active);
-		}
+		Loader = InLoader;
+		Language = GetLanguage();
+		TextRevision = FTextLocalizationManager::Get().GetTextRevision();
+		Output.bHasTranslations = false;
 #if WITH_EDITOR
-		if (Active)
-		{
-			Rml::Factory::ClearStyleSheetCache();
-		}
+		bIsPreview = FNativeWebUIRuntime::bIsLoadingPreview;
+		SeenReload = LastReload;
 #endif
-		return Active;
+		return Process([this](Rml::Context& Active) {
+			Data->Flush(Active);
+#if WITH_EDITOR
+			// Stylesheets may have been edited since the last load.
+			Rml::Factory::ClearStyleSheetCache();
+#endif
+			return SetDocument(Loader(Active));
+		});
 	}
 
-	bool SetDocument(Rml::ElementDocument* NewDocument)
+	/** Shows the current language and, in the editor, the current files. */
+	void ReloadIfNeeded()
 	{
-		if (!NewDocument)
+		bool bReload = false;
+		if (TextRevision != FTextLocalizationManager::Get().GetTextRevision())
 		{
-			return false;
+			TextRevision = FTextLocalizationManager::Get().GetTextRevision();
+			const FString NewLanguage = GetLanguage();
+			if (Language != NewLanguage)
+			{
+				Language = NewLanguage;
+				bReload = Output.bHasTranslations;
+				if (!bReload && GetContext() && Document)
+				{
+					Document->RemoveProperty("word-break");
+					SetLineBreaks();
+					Document->DispatchEvent("languagechange", Rml::Dictionary(), false, false);
+				}
+			}
 		}
-		if (Document)
+#if WITH_EDITOR
+		bReload |= SeenReload != LastReload;
+		const TGuardValue<bool> Guard(FNativeWebUIRuntime::bIsLoadingPreview, bIsPreview);
+#endif
+		if (bReload && Loader)
 		{
-			Context->UnloadDocument(Document);
+			Load(FLoader(Loader));
 		}
-		Document = NewDocument;
-		Document->AddEventListener(Rml::EventId::Click, this);
-		// Runs the document's scripts. Showing it must not undo their choice of focused element.
-		Document->UpdateDocument();
-		const bool bHasFocus = Context->GetFocusElement() && Context->GetFocusElement()->GetOwnerDocument() == Document;
-		Document->Show(Rml::ModalFlag::None, bHasFocus ? Rml::FocusFlag::Keep : Rml::FocusFlag::Auto);
-		return true;
 	}
 
 	Rml::Element* Find(const FString& Id) const { return GetContext() && Document ? Document->GetElementById(ToRml(Id)) : nullptr; }
@@ -128,7 +150,7 @@ public:
 		}
 	}
 
-	/** Runs a context call with cursor changes directed to this view. Returns false if RmlUi has stopped. */
+	/** Runs a context call with RmlUi's reports directed to this view. Returns false if RmlUi has stopped. */
 	template <typename FunctionType>
 	bool Process(FunctionType&& Function)
 	{
@@ -137,7 +159,7 @@ public:
 		{
 			return false;
 		}
-		TGuardValue<FString*> Guard(FNativeWebUIRuntime::Get()->CursorTarget, &Cursor);
+		TGuardValue<FNativeWebUIOutput*> Guard(FNativeWebUIRuntime::Get()->Output, &Output);
 		return Function(*Active);
 	}
 
@@ -152,19 +174,47 @@ public:
 	bool IsInteracting() const { return GetContext() && Context->IsMouseInteracting(); }
 
 #if WITH_EDITOR
-	/** What to load again when files change. Empty for markup that did not come from a file. */
-	FString ReloadPath;
-	bool bIsPreview = false;
-	uint32 SeenReload = 0;
 	static inline uint32 LastReload = 0;
 #endif
 
 	FOnNativeWebUIElementClicked OnClicked;
 	FOnNativeWebUIEvent OnEvent;
-	FString Cursor;
+	FNativeWebUIOutput Output;
+	const TSharedRef<FNativeWebUITextInput> TextInput = MakeShared<FNativeWebUITextInput>(Output);
 	const TSharedRef<FNativeWebUIData> Data;
 
 private:
+	static FString GetLanguage() { return FInternationalization::Get().GetCurrentLanguage()->GetName(); }
+
+	bool SetDocument(Rml::ElementDocument* NewDocument)
+	{
+		if (!NewDocument)
+		{
+			return false;
+		}
+		if (Document)
+		{
+			Context->UnloadDocument(Document);
+		}
+		Document = NewDocument;
+		SetLineBreaks();
+		Document->AddEventListener(Rml::EventId::Click, this);
+		// Runs the document's scripts. Showing it must not undo their choice of focused element.
+		Document->UpdateDocument();
+		const bool bHasFocus = Context->GetFocusElement() && Context->GetFocusElement()->GetOwnerDocument() == Document;
+		Document->Show(Rml::ModalFlag::None, bHasFocus ? Rml::FocusFlag::Keep : Rml::FocusFlag::Auto);
+		return true;
+	}
+
+	/** Chinese and Japanese have no spaces, the only places where RmlUi otherwise starts a new line. */
+	void SetLineBreaks()
+	{
+		if (Language.StartsWith(TEXT("zh")) || Language.StartsWith(TEXT("ja")))
+		{
+			Document->SetProperty("word-break", "break-word");
+		}
+	}
+
 	/** Form fields can only write to values that exist, so creates the missing ones from what the fields contain. */
 	void DeclareFormValues(Rml::Element& Root)
 	{
@@ -204,6 +254,13 @@ private:
 	Rml::String Name;
 	Rml::Context* Context = nullptr;
 	Rml::ElementDocument* Document = nullptr;
+	FLoader Loader;
+	FString Language;
+	uint16 TextRevision = 0;
+#if WITH_EDITOR
+	bool bIsPreview = false;
+	uint32 SeenReload = 0;
+#endif
 };
 
 SNativeWebUI::SNativeWebUI() = default;
@@ -225,13 +282,7 @@ void SNativeWebUI::Construct(const FArguments& InArgs)
 
 bool SNativeWebUI::LoadDocument(const FString& Path)
 {
-	Rml::Context* Context = View->BeginLoad();
-#if WITH_EDITOR
-	View->ReloadPath = Path;
-	View->bIsPreview = FNativeWebUIRuntime::bIsLoadingPreview;
-	View->SeenReload = FView::LastReload;
-#endif
-	return Context && View->SetDocument(Context->LoadDocument(ToRml(Path)));
+	return View->Load([Path](Rml::Context& Context) { return Context.LoadDocument(ToRml(Path)); });
 }
 
 #if WITH_EDITOR
@@ -243,11 +294,7 @@ void SNativeWebUI::ReloadDocuments()
 
 bool SNativeWebUI::LoadMarkup(const FString& Markup)
 {
-	Rml::Context* Context = View->BeginLoad();
-#if WITH_EDITOR
-	View->ReloadPath.Reset();
-#endif
-	return Context && View->SetDocument(Context->LoadDocumentFromMemory(ToRml(Markup), "inline.rml"));
+	return View->Load([Markup](Rml::Context& Context) { return Context.LoadDocumentFromMemory(ToRml(Markup), "inline.rml"); });
 }
 
 void SNativeWebUI::SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value)
@@ -326,13 +373,7 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 		View->OnEvent.ExecuteIfBound(Event.Key);
 	}
 
-#if WITH_EDITOR
-	if (View->SeenReload != FView::LastReload && !View->ReloadPath.IsEmpty())
-	{
-		const TGuardValue<bool> Guard(FNativeWebUIRuntime::bIsLoadingPreview, View->bIsPreview);
-		LoadDocument(FString(View->ReloadPath));
-	}
-#endif
+	View->ReloadIfNeeded();
 
 	const FVector2f Size = FVector2f(Geometry.GetLocalSize()) * Geometry.Scale;
 	View->Process([&](Rml::Context& Context) {
@@ -341,6 +382,7 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 		View->Data->Flush(Context);
 		return Context.Update();
 	});
+	View->TextInput->Update(SharedThis(this), Geometry);
 }
 
 int32 SNativeWebUI::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
@@ -445,13 +487,19 @@ FReply SNativeWebUI::OnKeyChar(const FGeometry& Geometry, const FCharacterEvent&
 	return bConsumed ? FReply::Handled() : FReply::Unhandled();
 }
 
+void SNativeWebUI::OnFocusLost(const FFocusEvent& Event)
+{
+	SLeafWidget::OnFocusLost(Event);
+	View->TextInput->Stop();
+}
+
 FCursorReply SNativeWebUI::OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const
 {
-	if (View->Cursor == TEXT("pointer"))
+	if (View->Output.Cursor == TEXT("pointer"))
 	{
 		return FCursorReply::Cursor(EMouseCursor::Hand);
 	}
-	if (View->Cursor == TEXT("text"))
+	if (View->Output.Cursor == TEXT("text"))
 	{
 		return FCursorReply::Cursor(EMouseCursor::TextEditBeam);
 	}

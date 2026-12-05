@@ -7,5 +7,7 @@ THIRD_PARTY_INCLUDES_START
 #pragma push_macro("check")
 #undef check
 #include "RmlUi/Core.h"
+#include "RmlUi/Core/TextInputContext.h"
+#include "RmlUi/Core/TextInputHandler.h"
 #pragma pop_macro("check")
 THIRD_PARTY_INCLUDES_END

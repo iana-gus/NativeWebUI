@@ -115,6 +115,33 @@ component beside it: building the component replaces it.
 Style values need units, such as `style={{ width: "10dp" }}`. There is no `window`,
 `document` or `fetch`; `Plugins/NativeWebUI/React/native.d.ts` lists what scripts can use.
 
+### Translate text
+
+Write text as Unreal's C++ code does, with a namespace, a key and the text. It works in markup and in React components:
+
+```html
+<p>NSLOCTEXT("HUD", "Ammo", "Bullets: {{ammo}}")</p>
+```
+
+```tsx
+<button>{NSLOCTEXT("Menu", "Resume", "Resume")}</button>
+```
+
+1. Open **Tools > Localization Dashboard** and select the **Game** target.
+2. Under **Gather from Text Files**, add your UI folder, such as `Content/UI`, to the search directories, and `rml` and `tsx` to the
+   file extensions.
+3. Add your languages, then gather, translate and compile as usual.
+4. For packaged games, open **Project Settings > Packaging** and set **Languages to Package** and **Internationalization Support**.
+
+To switch language while playing, use the **Set Current Language** Blueprint node. Markup with translated text then loads again, which
+restarts its scripts and undoes changes made with `SetElementText` and similar functions. React in other documents keeps its
+state. Two things need care:
+
+- Call `NSLOCTEXT` inside a component. Text stored outside one, or in a component wrapped in `memo`, keeps the old language.
+- In markup, `NSLOCTEXT` only works between tags, not in attributes such as `placeholder`.
+
+Chinese, Japanese, Korean and Thai characters that a font lacks come from Unreal's fallback fonts.
+
 ## What differs from a browser
 
 Markup and styles follow RmlUi's [RML and RCSS](https://mikke89.github.io/RmlUiDoc/), which resemble HTML and CSS but are
@@ -128,7 +155,8 @@ not the same:
   wide or high.
 - A `body` that fills the screen blocks game clicks unless it has `pointer-events: none`.
 
-Not supported yet: CSS grid, filters other than `blur`, `mask-image`, input methods (IME), and Unreal localisation.
+Not supported yet: CSS grid, filters other than `blur`, `mask-image`, right-to-left languages such as Arabic and Hebrew, and line breaks
+inside Thai sentences.
 
 ## Licence
 

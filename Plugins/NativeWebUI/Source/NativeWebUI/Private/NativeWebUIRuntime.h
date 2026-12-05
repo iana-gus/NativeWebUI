@@ -12,6 +12,18 @@ DECLARE_LOG_CATEGORY_EXTERN(LogNativeWebUI, Log, All);
 inline FString FromRml(const Rml::String& Value) { return FString(UTF8_TO_TCHAR(Value.c_str())); }
 inline Rml::String ToRml(const FString& Value) { return Rml::String(TCHAR_TO_UTF8(*Value)); }
 
+/** What RmlUi reports while it works on one view. */
+struct FNativeWebUIOutput
+{
+	FString Cursor;
+
+	/** The text caret, in pixels relative to the view. */
+	FBox2f Caret = FBox2f(ForceInit);
+
+	/** True if the markup contains text for translation. */
+	bool bHasTranslations = false;
+};
+
 /** Owns the process-wide RmlUi state. Game thread only. Starts on first use and stops before UObjects are torn down. */
 class FNativeWebUIRuntime
 {
@@ -24,7 +36,7 @@ public:
 	~FNativeWebUIRuntime();
 
 	FNativeWebUIRenderer& GetRenderer() { return *Renderer; }
-	bool LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic);
+	bool LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic, bool bIsFallback = false);
 
 	/**
 	 * Converts an authoring path to a file name. "/Game/UI/Hud.rml" and "/PluginName/Hud.rml" use Unreal's mount points;
@@ -35,8 +47,8 @@ public:
 	/** Every document uses this data model, so markup needs no data-model attribute. */
 	static constexpr const char* DataModelName = "ui";
 
-	/** Receives cursor changes while a view is processing input or updating. */
-	FString* CursorTarget = nullptr;
+	/** Belongs to the view that is loading, processing input or updating. */
+	FNativeWebUIOutput* Output = nullptr;
 
 	/** True while a design-time preview loads a document. Nothing sets its values, so styles made from them are often invalid. */
 	static inline bool bIsLoadingPreview = false;

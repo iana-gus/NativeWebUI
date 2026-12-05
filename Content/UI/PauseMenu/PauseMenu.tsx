@@ -4,10 +4,10 @@ import { useState } from "react";
 function Main({ openSettings }: { openSettings: () => void }) {
 	return (
 		<>
-			<h1>Paused</h1>
-			<button id="resume" autoFocus onClick={() => sendEvent("resume")}>Resume</button>
-			<button id="settings" onClick={openSettings}>Settings</button>
-			<button id="quit" onClick={() => sendEvent("quit")}>Quit</button>
+			<h1>{NSLOCTEXT("PauseMenu", "Paused", "Paused")}</h1>
+			<button id="resume" autoFocus onClick={() => sendEvent("resume")}>{NSLOCTEXT("PauseMenu", "Resume", "Resume")}</button>
+			<button id="settings" onClick={openSettings}>{NSLOCTEXT("PauseMenu", "Settings", "Settings")}</button>
+			<button id="quit" onClick={() => sendEvent("quit")}>{NSLOCTEXT("PauseMenu", "Quit", "Quit")}</button>
 		</>
 	);
 }
@@ -19,21 +19,21 @@ function Settings({ close }: { close: () => void }) {
 	const playerName = useValue("playerName", "");
 	return (
 		<>
-			<h1>Settings</h1>
+			<h1>{NSLOCTEXT("PauseMenu", "Settings", "Settings")}</h1>
 			<div className="setting">
-				<span>Volume</span>
+				<span>{NSLOCTEXT("PauseMenu", "Volume", "Volume")}</span>
 				<input id="volume" type="range" min={0} max={100} step={5} value={volume} autoFocus
 					onChange={event => sendEvent("volume", Number(event.target.value))} />
 			</div>
 			<div className="setting">
-				<span>Subtitles</span>
+				<span>{NSLOCTEXT("PauseMenu", "Subtitles", "Subtitles")}</span>
 				<input id="subtitles" type="checkbox" checked={subtitles} onChange={event => sendEvent("subtitles", event.target.checked)} />
 			</div>
 			<div className="setting">
-				<span>Player name</span>
+				<span>{NSLOCTEXT("PauseMenu", "PlayerName", "Player name")}</span>
 				<input id="playerName" type="text" maxLength={20} value={playerName} onChange={event => sendEvent("playerName", event.target.value)} />
 			</div>
-			<button id="back" onClick={close}>Back</button>
+			<button id="back" onClick={close}>{NSLOCTEXT("PauseMenu", "Back", "Back")}</button>
 		</>
 	);
 }

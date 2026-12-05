@@ -197,6 +197,13 @@ void FNativeWebUIScript::AddFunctions()
 		});
 	}
 
+	// Named like Unreal's macro, so that Unreal finds the texts to translate in scripts too.
+	AddFunction(Global, "NSLOCTEXT", 3, [](JSContext* Js, JSValueConst, int, JSValueConst* Args) {
+		FNativeWebUIScript& Script = Get(Js);
+		const auto GetArgument = [&](int32 Index) { return FromRml(Script.ToString(Args[Index])); };
+		return JS_NewString(Js, ToRml(FText::AsLocalizable_Advanced(GetArgument(0), GetArgument(1), GetArgument(2)).ToString()).c_str());
+	});
+
 	const JSValue Ui = JS_NewObject(Context);
 	AddFunction(Ui, "getElementById", 1, [](JSContext* Js, JSValueConst, int, JSValueConst* Args) {
 		FNativeWebUIScript& Script = Get(Js);

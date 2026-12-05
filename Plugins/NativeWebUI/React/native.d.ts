@@ -28,13 +28,16 @@ declare const ui: {
 	getElementById(id: string): NativeElement | null;
 	createElement(tag: string): NativeElement;
 	createText(text: string): NativeElement;
-	/** The whole document. It receives "valuechange" when any value has changed. */
+	/** The whole document. It receives "valuechange" when any value has changed, and "languagechange". */
 	readonly document: NativeElement;
 	/** Returns a JSON array that holds only the value, or null if it is not set. */
 	getValue(name: string): string | null;
 	/** Takes a JSON array that holds only the event's value, or nothing. */
 	sendEvent(name: string, json: string): void;
 };
+
+/** Returns the text in the player's language. Write all three as plain text in quotes, because Unreal finds them by reading the file. */
+declare function NSLOCTEXT(namespace: string, key: string, text: string): string;
 
 /** Writes to Unreal's log. */
 declare const console: Record<"log" | "info" | "debug" | "warn" | "error", (...values: unknown[]) => void>;
