@@ -66,6 +66,16 @@ namespace
 		return nullptr;
 	}
 
+	bool HasDemo(FAutomationTestBase& Test)
+	{
+		const bool bExists = FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("UI/HUD/HUD.rml"));
+		if (!bExists)
+		{
+			Test.AddInfo(TEXT("Skipped, because this project does not have the demo HUD."));
+		}
+		return bExists;
+	}
+
 	FContentBrowserItem FindFile(FName InternalPath)
 	{
 		UContentBrowserDataSubsystem* Data = IContentBrowserDataModule::Get().GetSubsystem();
@@ -77,6 +87,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIContentBrowserTest, "NativeWebUI.Co
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FNativeWebUIContentBrowserTest::RunTest(const FString&)
 {
+	if (!HasDemo(*this))
+	{
+		return true;
+	}
 	FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser").Get().SyncBrowserToFolders({ TEXT("/Game/UI/HUD") });
 
 	// Files are discovered in the background.
@@ -145,7 +159,7 @@ bool FNativeWebUILiveReloadTest::RunTest(const FString&)
 {
 	if (!FPaths::DirectoryExists(FPaths::ProjectDir() / TEXT("node_modules")))
 	{
-		AddInfo(TEXT("Skipped, because components can only be built after npm install."));
+		AddInfo(TEXT("Skipped, because components can only be built once React is set up."));
 		return true;
 	}
 	const auto Save = [](const TCHAR* Extension, const FString& Text) {
@@ -198,6 +212,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUICreateWidgetBlueprintTest, "NativeW
 bool FNativeWebUICreateWidgetBlueprintTest::RunTest(const FString&)
 {
 	const FString DocumentPath = TEXT("/Game/UI/HUD/HUD.rml");
+	if (!HasDemo(*this))
+	{
+		return true;
+	}
 
 	TArray<FString> Options;
 	UNativeWebUIWidget* Defaults = GetMutableDefault<UNativeWebUIWidget>();

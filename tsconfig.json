@@ -1,14 +1,4 @@
 {
-  "compilerOptions": {
-    "target": "ES2023",
-    "lib": ["ES2023"],
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "jsx": "react-jsx",
-    "strict": true,
-    "noEmit": true,
-    "skipLibCheck": true,
-    "types": []
-  },
-  "include": ["Content", "Plugins/NativeWebUI/React"]
+  "extends": "native-web-ui/tsconfig.json",
+  "include": ["Content"]
 }

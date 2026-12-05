@@ -7,6 +7,7 @@
 	"Category": "UI",
 	"CreatedBy": "NativeWebUI contributors",
 	"EngineVersion": "5.8.0",
+	"EnabledByDefault": false,
 	"CanContainContent": true,
 	"IsExperimentalVersion": true,
 	"Modules": [
@@ -36,6 +37,11 @@
 			"LoadingPhase": "Default"
 		}
 	],
+	"PreBuildSteps": {
+		"Win64": [
+			"call \"$(PluginDir)/React/Build.bat\" \"$(ProjectDir)\""
+		]
+	},
 	"Plugins": [
 		{
 			"Name": "ContentBrowserFileDataSource",

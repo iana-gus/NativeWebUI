@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+using System.IO;
 using UnrealBuildTool;
 
 /// <summary>
@@ -17,5 +18,12 @@ public class NativeWebUIContentBrowser : ModuleRules
 			"AssetRegistry", "AssetTools", "BlueprintGraph", "ContentBrowser", "ContentBrowserData", "ContentBrowserFileDataSource", "Core", "CoreUObject",
 			"DirectoryWatcher", "Engine", "ImageCore", "Json", "NativeWebUI", "Projects", "Slate", "SlateCore", "ToolMenus", "UMG", "UMGEditor", "UnrealEd"
 		});
+
+		// Unreal repeats the messages of React/Build.bat on later builds until one of these files changes.
+		string Content = Target.ProjectFile == null ? null : Path.Combine(Target.ProjectFile.Directory.FullName, "Content");
+		if (Directory.Exists(Content))
+		{
+			ExternalDependencies.AddRange(Directory.GetFiles(Content, "*.tsx", SearchOption.AllDirectories));
+		}
 	}
 }

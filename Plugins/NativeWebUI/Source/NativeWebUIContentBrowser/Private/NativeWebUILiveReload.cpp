@@ -3,11 +3,16 @@
 #include "NativeWebUILiveReload.h"
 
 #include "DirectoryWatcherModule.h"
+#include "Framework/Notifications/NotificationManager.h"
 #include "IDirectoryWatcher.h"
+#include "Interfaces/IPluginManager.h"
 #include "Misc/MonitoredProcess.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "SNativeWebUI.h"
+#include "Widgets/Notifications/SNotificationList.h"
+
+#define LOCTEXT_NAMESPACE "NativeWebUI"
 
 DEFINE_LOG_CATEGORY_STATIC(LogNativeWebUIEditor, Log, All);
 
@@ -64,6 +69,10 @@ bool FNativeWebUILiveReload::Tick(float)
 		{
 			UE_LOG(LogNativeWebUIEditor, Warning, TEXT("%s"), *Line);
 		}
+		if (Setup && Setup->GetCompletionState() == SNotificationItem::CS_Pending)
+		{
+			FinishSetup(Build->GetReturnCode() == 0);
+		}
 		Build.Reset();
 	}
 
@@ -75,15 +84,13 @@ bool FNativeWebUILiveReload::Tick(float)
 	if (bNeedsBuild && !Build)
 	{
 		bNeedsBuild = false;
-		// The built scripts are then reported as changes of their own.
-		const FString Script = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Build/BuildComponents.bat"));
-		if (FPaths::FileExists(Script))
+		if (FPaths::DirectoryExists(FPaths::ProjectDir() / TEXT("node_modules/native-web-ui")))
 		{
-			Build = MakeUnique<FMonitoredProcess>(TEXT("cmd.exe"), FString::Printf(TEXT("/c \"\"%s\"\""), *Script), true);
-			if (!Build->Launch())
-			{
-				Build.Reset();
-			}
+			StartBuild(false);
+		}
+		else if (!Setup)
+		{
+			OfferSetup();
 		}
 	}
 	if (bNeedsReload)
@@ -93,3 +100,45 @@ bool FNativeWebUILiveReload::Tick(float)
 	}
 	return true;
 }
+
+void FNativeWebUILiveReload::StartBuild(bool bSetUp)
+{
+	// The built scripts are reported as changes of their own.
+	const FString Script = IPluginManager::Get().FindPlugin(TEXT("NativeWebUI"))->GetBaseDir() / TEXT("React/Build.bat");
+	Build = MakeUnique<FMonitoredProcess>(TEXT("cmd.exe"), FString::Printf(TEXT("/c \"\"%s\" \"%s\" %s\""),
+		*FPaths::ConvertRelativePathToFull(Script), *FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()), bSetUp ? TEXT("setup") : TEXT("")), true);
+	if (!Build->Launch())
+	{
+		Build.Reset();
+	}
+}
+
+void FNativeWebUILiveReload::OfferSetup()
+{
+	FNotificationInfo Info(LOCTEXT("SetupOffer", "Set up React for this project?"));
+	Info.SubText = LOCTEXT("SetupDetails", "React components need tools that npm downloads into the project folder. This requires Node.js.");
+	Info.bFireAndForget = false;
+	Info.ButtonDetails.Emplace(LOCTEXT("SetUp", "Set Up"), FText::GetEmpty(), FSimpleDelegate::CreateLambda([this] {
+		Setup->SetText(LOCTEXT("SettingUp", "Setting up React..."));
+		Setup->SetSubText(FText::GetEmpty());
+		Setup->SetCompletionState(SNotificationItem::CS_Pending);
+		StartBuild(true);
+	}), SNotificationItem::CS_None);
+	Info.ButtonDetails.Emplace(LOCTEXT("NotNow", "Not Now"), FText::GetEmpty(), FSimpleDelegate::CreateLambda([this] {
+		Setup->ExpireAndFadeout();
+	}), SNotificationItem::CS_None);
+	Setup = FSlateNotificationManager::Get().AddNotification(Info);
+}
+
+void FNativeWebUILiveReload::FinishSetup(bool bSucceeded)
+{
+	Setup->SetText(bSucceeded ? LOCTEXT("SetupDone", "React is ready") : LOCTEXT("SetupFailed", "React could not be set up"));
+	Setup->SetSubText(bSucceeded ? FText::GetEmpty()
+		: LOCTEXT("SetupHelp", "Check that Node.js is installed. The Output Log has the details. To try again, save a component."));
+	Setup->SetCompletionState(bSucceeded ? SNotificationItem::CS_Success : SNotificationItem::CS_Fail);
+	Setup->SetExpireDuration(bSucceeded ? 4.0f : 15.0f);
+	Setup->ExpireAndFadeout();
+	Setup.Reset();
+}
+
+#undef LOCTEXT_NAMESPACE

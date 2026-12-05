@@ -14,10 +14,14 @@ browser. React and TypeScript support is at the proof-of-concept stage.
 
 ## Use it in a project
 
-1. Copy `Plugins/NativeWebUI` into your project's `Plugins` folder.
-2. In the Content Browser, right-click in a folder and choose **Web UI > UI Markup**. Write something like the example below.
-3. Right-click the file and choose **Create Widget Blueprint**.
-4. Show it like any other widget, with **Create Widget** and **Add to Viewport**.
+1. Unpack the release zip into your project's `Plugins` folder and open the project. To use the latest source instead, copy
+   `Plugins/NativeWebUI` there.
+2. Turn on **Native Web UI** in **Edit > Plugins** and restart the editor.
+3. In the Content Browser, right-click in a folder and choose **Web UI > UI Markup**. Write something like the example below.
+4. Right-click the file and choose **Create Widget Blueprint**.
+5. Show it like any other widget, with **Create Widget** and **Add to Viewport**.
+
+You need Visual Studio with the C++ tools to package a game, even from a Blueprint project, and to use the source instead of the zip.
 
 You can also add a **Native Web UI** widget to an existing Widget Blueprint and pick its **Document Path**.
 
@@ -61,8 +65,7 @@ to Package**.
 
 ### Use React
 
-React components appear inside an element of a markup file. To change or add some, install [Node.js](https://nodejs.org) and
-run `npm install` once in the project folder.
+React components appear inside an element of a markup file. To change or add some, install [Node.js](https://nodejs.org).
 
 1. In the Content Browser, right-click in a folder and choose **Web UI > React Component**. Name it `Hello` and write:
 
@@ -78,13 +81,14 @@ run `npm install` once in the project folder.
    render(<Hello />, "app");
    ```
 
-2. Save it. The editor checks the types and writes `Hello.js` beside the component. Mistakes appear as warnings in the Output Log,
-   and the last working version stays in use.
+2. Save it. The first time, the editor offers to set up React: choose **Set Up**. From then on it checks the types and writes
+   `Hello.js` beside the component. Mistakes appear as warnings in the Output Log, and the last working version stays in use.
 3. In the head of a markup file in the same folder, add `<script src="Hello.js"/>`. In its body, add `<div id="app"/>`.
 4. Press Play. Errors and `console.log` go to Unreal's Output Log.
 
-Compiling the project also builds the components. To build them yourself, run `npm run build` (`npm.cmd run build` if PowerShell
-blocks scripts). Outside this project, copy `Build/BuildComponents.bat`, `package.json` and `tsconfig.json` too.
+Compiling the project also builds the components. The setup adds `package.json`, `package-lock.json`, `tsconfig.json` and
+`node_modules` to the project folder. Keep `node_modules` out of version control. To build the components yourself, run
+`Plugins\NativeWebUI\React\Build.bat .` in the project folder. Setup and building only work on Windows for now.
 
 To exchange data with the game, import `useValue` and `sendEvent` from `native-web-ui`:
 
@@ -154,6 +158,10 @@ not the same. The [style guide](docs/styles.md) lists what works, with examples.
 - A `body` that fills the screen blocks game clicks unless it has `pointer-events: none`.
 
 Not supported yet: CSS grid, right-to-left languages such as Arabic and Hebrew, and line breaks inside Thai sentences.
+
+## Make a release
+
+Run `Build\Release.bat D:\UnrealEngine\UE_5.8`, with your own engine folder. It writes the zip to `Saved/Release`.
 
 ## Licence
 

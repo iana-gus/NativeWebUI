@@ -10,11 +10,6 @@
 			"LoadingPhase": "Default"
 		}
 	],
-	"PreBuildSteps": {
-		"Win64": [
-			"call \"$(ProjectDir)/Build/BuildComponents.bat\""
-		]
-	},
 	"Plugins": [
 		{
 			"Name": "AndroidFileServer",
