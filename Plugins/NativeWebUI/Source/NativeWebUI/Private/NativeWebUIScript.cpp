@@ -191,12 +191,7 @@ void FNativeWebUIScript::AddFunctions()
 	{
 		const auto Write = [](JSContext* Js, JSValueConst, int Num, JSValueConst* Args, int Type) {
 			const FString Text = FString::JoinBy(MakeArrayView(Args, Num), TEXT(" "), [Js](JSValueConst Arg) { return Get(Js).ToText(Arg); });
-			switch (Type)
-			{
-			case 4: UE_LOG(LogNativeWebUI, Error, TEXT("%s"), *Text); break;
-			case 3: UE_LOG(LogNativeWebUI, Warning, TEXT("%s"), *Text); break;
-			default: UE_LOG(LogNativeWebUI, Log, TEXT("%s"), *Text); break;
-			}
+			FNativeWebUIRuntime::Report(Type == 4 ? ELogVerbosity::Error : Type == 3 ? ELogVerbosity::Warning : ELogVerbosity::Log, Text);
 			return JS_UNDEFINED;
 		};
 		JS_SetPropertyStr(Context, Console, ConsoleNames[Index],
@@ -501,7 +496,7 @@ void FNativeWebUIScript::Finish(JSValue Result)
 	const TArray<TPair<JSValue, JSValue>> Unhandled = MoveTemp(Rejections);
 	for (const TPair<JSValue, JSValue>& Rejection : Unhandled)
 	{
-		UE_LOG(LogNativeWebUI, Error, TEXT("Unhandled promise rejection: %s"), *ToText(Rejection.Value));
+		FNativeWebUIRuntime::Report(ELogVerbosity::Error, TEXT("Unhandled promise rejection: ") + ToText(Rejection.Value));
 		JS_FreeValue(Context, Rejection.Key);
 		JS_FreeValue(Context, Rejection.Value);
 	}
@@ -536,6 +531,6 @@ Rml::String FNativeWebUIScript::ToString(JSValueConst Value) const
 void FNativeWebUIScript::LogException()
 {
 	const JSValue Exception = JS_GetException(Context);
-	UE_LOG(LogNativeWebUI, Error, TEXT("%s"), *ToText(Exception));
+	FNativeWebUIRuntime::Report(ELogVerbosity::Error, ToText(Exception));
 	JS_FreeValue(Context, Exception);
 }

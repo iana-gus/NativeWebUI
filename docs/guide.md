@@ -19,9 +19,10 @@ the properties that stylesheets support, see the [style guide](styles.md). For h
 13. [Fonts and images](#fonts-and-images)
 14. [Packaging a game](#packaging-a-game)
 15. [Performance](#performance)
-16. [Troubleshooting](#troubleshooting)
-17. [Reference](#reference)
-18. [Limitations](#limitations)
+16. [Inspecting a widget](#inspecting-a-widget)
+17. [Troubleshooting](#troubleshooting)
+18. [Reference](#reference)
+19. [Limitations](#limitations)
 
 ## How it fits together
 
@@ -795,10 +796,36 @@ For the GPU, run `ProfileGPU` in the console in a frame where the document chang
 A [RenderDoc](https://renderdoc.org) capture shows each draw: start the game with `-AttachRenderDoc` and run
 `renderdoc.CaptureFrame`. The capture only contains the document's drawing if the document changed in that frame.
 
+## Inspecting a widget
+
+The inspector shows what is in a widget and why it looks the way it does, as a browser's developer tools do. In the editor, choose
+**Tools > Native Web UI Inspector**. In a Development game, open the console and run `NativeWebUI.Inspector`. It is left out of
+Shipping builds.
+
+- **The list at the top** has every Native Web UI widget that exists, by document and size. Widgets that are not on screen say so.
+- **Pick an element**, then point at the game: the element under the mouse is highlighted, even in a HUD whose `body` has
+  `pointer-events: none`. Click to select it; the click does not reach the game. Escape stops. In Play in Editor, press Shift+F1
+  first to free the mouse.
+- **The tree** shows the document's elements as selectors, such as `div#ammo.panel`, and text in quotes. Hidden elements are
+  dimmed. The selected element is highlighted in the game: content blue, padding green, border yellow and margin orange, with
+  its name and size.
+- **Element** shows the selected element's box in pixels, its attributes and active pseudo-classes such as `:hover`, and its
+  styles. Each style names the stylesheet, line and selector it comes from. Below them are the styles it inherits from each
+  ancestor; those it overrides are marked.
+- **Change a style** by editing its value and pressing Enter, or add one in the empty field as `color: red`. The change applies to
+  that element as its own style, as a `style` attribute would, until the document loads again; emptying it removes it. It does
+  not change the file. React may set its own styles again when it renders.
+- **Values** lists the widget's values as JSON. Edit one and press Enter to set it, as **Set UI Value** does.
+- **Log** shows the messages of this widget only: its scripts' `console` output and errors, and RmlUi's warnings. It keeps the
+  last 500.
+
+Positions ignore `transform` when picking, and where elements overlap through `z-index`, the one later in the document is picked.
+
 ## Troubleshooting
 
 | Problem | Look at |
 |---|---|
+| An element is in the wrong place or the wrong size | The [inspector](#inspecting-a-widget): its box and where each of its styles comes from |
 | Nothing appears | The Output Log, category `LogNativeWebUI`, for a file that could not be loaded. Check that the widget has a size: in a Canvas Panel, anchor it to fill |
 | Escape ends Play in Editor instead of reaching the menu | Escape is the editor's **Stop** key. See [Escape in Play in Editor](input.md#escape-in-play-in-editor) |
 | A style has no effect | A `LogNativeWebUI` warning names the line. An invalid line is skipped. Check the [style guide](styles.md#if-you-know-css) |

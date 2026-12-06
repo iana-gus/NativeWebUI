@@ -14,6 +14,7 @@
 #include "NativeWebUIDocument.h"
 #include "NativeWebUIInputConfig.h"
 #include "NativeWebUIInputSubsystem.h"
+#include "NativeWebUIInspector.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
 #include "NativeWebUITextInput.h"
@@ -50,6 +51,9 @@ namespace
 
 /** Keeps RmlUi types out of the public header. */
 class SNativeWebUI::FView final : public Rml::EventListener
+#if WITH_NATIVEWEBUI_INSPECTOR
+	, public FNativeWebUIInspectable
+#endif
 {
 public:
 	explicit FView(const TSharedRef<FNativeWebUIData>& InData)
@@ -64,10 +68,16 @@ public:
 			Data->GetBinding().Attach(*Context);
 			Context->AddEventListener("load", this, true);
 		}
+#if WITH_NATIVEWEBUI_INSPECTOR
+		FNativeWebUIInspector::Register(*this);
+#endif
 	}
 
 	virtual ~FView() override
 	{
+#if WITH_NATIVEWEBUI_INSPECTOR
+		FNativeWebUIInspector::Unregister(*this);
+#endif
 		TextInput->Unregister();
 		if (GetContext())
 		{
@@ -78,6 +88,14 @@ public:
 
 	/** RmlUi stops before the last widgets are destroyed when the engine exits. */
 	Rml::Context* GetContext() const { return FNativeWebUIRuntime::IsRunning() ? Context : nullptr; }
+
+#if WITH_NATIVEWEBUI_INSPECTOR
+	virtual Rml::Context* GetInspectedContext() const override { return GetContext(); }
+	virtual Rml::ElementDocument* GetInspectedDocument() const override { return GetContext() ? Document : nullptr; }
+	virtual FNativeWebUIData& GetInspectedData() const override { return *Data; }
+	virtual FNativeWebUILog& GetInspectedLog() override { return Output.Log; }
+	virtual void MarkInspectedChanged() override { Output.bChanged = true; }
+#endif
 
 	using FLoader = TFunction<Rml::ElementDocument*(Rml::Context&)>;
 
@@ -613,8 +631,13 @@ int32 SNativeWebUI::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, c
 		return LayerId;
 	}
 	const ESlateDrawEffect Effects = ShouldBeEnabled(bParentEnabled) ? ESlateDrawEffect::None : ESlateDrawEffect::DisabledEffect;
-	return FNativeWebUIRuntime::Get()->GetRenderer().Paint(
+	const int32 Layer = FNativeWebUIRuntime::Get()->GetRenderer().Paint(
 		*Context, Geometry, OutElements, LayerId, WidgetStyle.GetColorAndOpacityTint(), Effects, View->TakeChanged());
+#if WITH_NATIVEWEBUI_INSPECTOR
+	return FNativeWebUIInspector::Paint(*View, Geometry, OutElements, Layer);
+#else
+	return Layer;
+#endif
 }
 
 FVector2D SNativeWebUI::ComputeDesiredSize(float) const

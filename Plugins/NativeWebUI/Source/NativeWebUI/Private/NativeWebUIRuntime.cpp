@@ -27,14 +27,10 @@ namespace
 			{
 				Type = Rml::Log::LT_DEBUG;
 			}
-			switch (Type)
-			{
-			case Rml::Log::LT_ALWAYS:
-			case Rml::Log::LT_INFO: UE_LOG(LogNativeWebUI, Log, TEXT("%s"), *Text); break;
-			case Rml::Log::LT_DEBUG: UE_LOG(LogNativeWebUI, Verbose, TEXT("%s"), *Text); break;
-			case Rml::Log::LT_WARNING: UE_LOG(LogNativeWebUI, Warning, TEXT("%s"), *Text); break;
-			default: UE_LOG(LogNativeWebUI, Error, TEXT("%s"), *Text); break;
-			}
+			FNativeWebUIRuntime::Report(Type == Rml::Log::LT_ALWAYS || Type == Rml::Log::LT_INFO ? ELogVerbosity::Log
+				: Type == Rml::Log::LT_DEBUG ? ELogVerbosity::Verbose
+				: Type == Rml::Log::LT_WARNING ? ELogVerbosity::Warning
+				: ELogVerbosity::Error, Text);
 			return true;
 		}
 
@@ -204,7 +200,29 @@ FNativeWebUIRuntime::FNativeWebUIRuntime()
 
 FNativeWebUIRuntime::~FNativeWebUIRuntime()
 {
+#if WITH_NATIVEWEBUI_INSPECTOR
+	FNativeWebUIInspector::OnRuntimeShutdown();
+#endif
 	Rml::Shutdown();
+}
+
+void FNativeWebUIRuntime::Report(ELogVerbosity::Type Verbosity, const FString& Text)
+{
+	switch (Verbosity)
+	{
+	case ELogVerbosity::Fatal:
+	case ELogVerbosity::Error: UE_LOG(LogNativeWebUI, Error, TEXT("%s"), *Text); break;
+	case ELogVerbosity::Warning: UE_LOG(LogNativeWebUI, Warning, TEXT("%s"), *Text); break;
+	case ELogVerbosity::Verbose:
+	case ELogVerbosity::VeryVerbose: UE_LOG(LogNativeWebUI, Verbose, TEXT("%s"), *Text); break;
+	default: UE_LOG(LogNativeWebUI, Log, TEXT("%s"), *Text); break;
+	}
+#if WITH_NATIVEWEBUI_INSPECTOR
+	if (GRuntime && GRuntime->Output)
+	{
+		GRuntime->Output->Log.Add(Verbosity, Text);
+	}
+#endif
 }
 
 bool FNativeWebUIRuntime::LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic, bool bIsFallback)

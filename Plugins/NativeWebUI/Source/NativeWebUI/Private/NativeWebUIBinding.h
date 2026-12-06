@@ -22,6 +22,9 @@ public:
 	void SetValue(const FString& Name, const TSharedPtr<FJsonValue>& Value);
 	TSharedPtr<FJsonValue> GetValue(const FString& Name) const;
 
+	/** The names of every value, for the inspector. */
+	TArray<FString> GetNames() const;
+
 	/** Changes whenever any value does. */
 	uint32 GetRevision() const { return Revision; }
 

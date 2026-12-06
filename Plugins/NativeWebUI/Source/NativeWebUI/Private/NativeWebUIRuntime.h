@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "NativeWebUIInspector.h"
 #include "RmlUiIncludes.h"
 
 class FNativeWebUIRenderer;
@@ -25,6 +26,11 @@ struct FNativeWebUIOutput
 
 	/** Something may have changed what the document shows since it was last drawn. */
 	bool bChanged = true;
+
+#if WITH_NATIVEWEBUI_INSPECTOR
+	/** What RmlUi and scripts reported for this view, for the inspector. */
+	FNativeWebUILog Log;
+#endif
 };
 
 /** Owns the process-wide RmlUi state. Game thread only. Starts on first use and stops before UObjects are torn down. */
@@ -64,6 +70,9 @@ public:
 			Output->bChanged = true;
 		}
 	}
+
+	/** Writes to the Output Log and, outside Shipping, keeps the message for the inspector with the active view's log. */
+	static void Report(ELogVerbosity::Type Verbosity, const FString& Text);
 
 	/** True while a design-time preview loads a document. Nothing sets its values, so styles made from them are often invalid. */
 	static inline bool bIsLoadingPreview = false;

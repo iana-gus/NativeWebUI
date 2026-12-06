@@ -23,11 +23,13 @@
 #include "Misc/Paths.h"
 #include "NativeWebUIBinding.h"
 #include "NativeWebUIInputConfig.h"
+#include "NativeWebUIInspector.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
 #include "NativeWebUITextInput.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
+#include "SNativeWebUIInspector.h"
 #include "Widgets/Colors/SColorBlock.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/SOverlay.h"
@@ -947,5 +949,94 @@ bool FNativeWebUIFiltersTest::RunTest(const FString&)
 	Mask.Expect(TEXT("Shown by a changed mask"), 210, 150, Plain);
 	return true;
 }
+
+#if WITH_NATIVEWEBUI_INSPECTOR
+/** The inspector finds elements under the mouse, even in a HUD that ignores it, shows where styles come from, changes them and values, and keeps the log. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIInspectorTest, "NativeWebUI.Inspector",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIInspectorTest::RunTest(const FString&)
+{
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; font-family: Roboto; font-size: 20px; pointer-events: none; background-color: #333333; }
+		#panel { position: absolute; left: 20px; top: 20px; width: 170px; height: 60px; padding: 10px; border: 5px #333333;
+			color: #ff0000; }
+		#label { display: block; width: 50px; height: 24px; }
+		#hidden { display: none; position: absolute; left: 280px; top: 120px; width: 100px; height: 60px; }
+		</style><script>console.log("hello from the script");</script></head>
+		<body><div id="panel"><span id="label" class="big">Ammo</span></div><div id="hidden"/></body></rml>)"));
+	Widget->SetValue(TEXT("ammo"), MakeShared<FJsonValueNumber>(30));
+	{
+		const FScreenshot Plain(*this, Widget, TEXT("InspectorPlain.png"));
+		Plain.Expect(TEXT("Padding before highlighting"), 30, 60, FColor(0x33, 0x33, 0x33));
+	}
+
+	FNativeWebUIInspectable* const* Found = FNativeWebUIInspector::GetViews().FindByPredicate([&](const FNativeWebUIInspectable* View) {
+		Rml::ElementDocument* Document = View->GetInspectedDocument();
+		return Document && Document->GetElementById("label");
+	});
+	if (!TestNotNull(TEXT("The widget is listed"), Found))
+	{
+		return false;
+	}
+	FNativeWebUIInspectable* View = *Found;
+	Rml::ElementDocument* Document = View->GetInspectedDocument();
+	Rml::Element* Panel = Document->GetElementById("panel");
+	Rml::Element* Label = Document->GetElementById("label");
+
+	const auto Pick = [&](float X, float Y) {
+		FNativeWebUIInspectable* PickedView = nullptr;
+		const Rml::Element* Element = FNativeWebUIInspector::FindElementAt(View->PaintGeometry.LocalToAbsolute(FVector2f(X, Y)), PickedView);
+		return Element && PickedView == View ? FromRml(Element->GetId().empty() ? Element->GetTagName() : Element->GetId()) : FString();
+	};
+	TestEqual(TEXT("Picks the innermost element, although the body ignores the mouse"), Pick(40, 45), FString(TEXT("label")));
+	TestEqual(TEXT("Picks its parent around it"), Pick(150, 70), FString(TEXT("panel")));
+	TestEqual(TEXT("Skips hidden elements"), Pick(300, 150), FString(TEXT("body")));
+
+	TestEqual(TEXT("Describes an element as a selector"), SNativeWebUIInspector::Describe(*Label), FString(TEXT("span#label.big")));
+	const TArray<SNativeWebUIInspector::FStyle> Styles = SNativeWebUIInspector::GetStyles(*Panel);
+	const SNativeWebUIInspector::FStyle* Padding = Styles.FindByPredicate([](const SNativeWebUIInspector::FStyle& Style) { return Style.Name == TEXT("padding-left"); });
+	if (TestNotNull(TEXT("Lists the element's own styles"), Padding))
+	{
+		TestEqual(TEXT("with their values"), Padding->Value, FString(TEXT("10px")));
+		TestTrue(TEXT("and the rule they come from"), Padding->Source.Contains(TEXT("#panel")));
+	}
+	const TArray<SNativeWebUIInspector::FStyle> Inherited = SNativeWebUIInspector::GetStyles(*Panel, Label);
+	TestTrue(TEXT("Lists inherited styles"), Inherited.ContainsByPredicate([](const SNativeWebUIInspector::FStyle& Style) { return Style.Name == TEXT("color"); }));
+	TestFalse(TEXT("but not those that are not inherited"), Inherited.ContainsByPredicate([](const SNativeWebUIInspector::FStyle& Style) { return Style.Name == TEXT("padding-left"); }));
+
+	TSharedRef<SNativeWebUIInspector> Inspector = SNew(SNativeWebUIInspector);
+	Inspector->Select(View, Label);
+	TestTrue(TEXT("Selects a picked element"), Inspector->GetSelected() == Label && Inspector->GetView() == View);
+	TestTrue(TEXT("Changes a style"), Inspector->SetStyle(TEXT("width"), TEXT("80px")));
+	TestEqual(TEXT("The element has it"), FromRml(Label->GetLocalProperty("width")->ToString()), FString(TEXT("80px")));
+	Inspector->SetStyle(TEXT("width"), FString());
+	TestEqual(TEXT("Removing it restores the stylesheet's"), FromRml(Label->GetProperty("width")->ToString()), FString(TEXT("50px")));
+	Inspector->SetValue(TEXT("ammo"), TEXT("12"));
+	TestEqual(TEXT("Changes a value as JSON"), Widget->GetValue(TEXT("ammo"))->AsNumber(), 12.0);
+	Inspector->SetValue(TEXT("name"), TEXT("not json"));
+	TestEqual(TEXT("Text that is not JSON becomes a string"), Widget->GetValue(TEXT("name"))->AsString(), FString(TEXT("not json")));
+	TestTrue(TEXT("Keeps the widget's log"), View->GetInspectedLog().Lines.ContainsByPredicate([](const FNativeWebUILog::FLine& Line) {
+		return Line.Text == TEXT("hello from the script");
+	}));
+
+	// The highlight is drawn over the document: green padding, yellow border.
+	FNativeWebUIInspector::SetHighlight(View, Panel);
+	{
+		const FScreenshot Highlighted(*this, Widget, TEXT("InspectorHighlight.png"));
+		Highlighted.Expect(TEXT("Padding is green"), 30, 60, FColor(104, 131, 92), 6);
+		Highlighted.Expect(TEXT("Border is yellow"), 22, 60, FColor(163, 149, 107), 6);
+		Highlighted.Expect(TEXT("Content is blue"), 100, 60, FColor(84, 115, 144), 6);
+		Highlighted.Expect(TEXT("Outside is unchanged"), 5, 5, FColor(0x33, 0x33, 0x33));
+	}
+	FNativeWebUIInspector::SetHighlight(nullptr, nullptr);
+
+	FNativeWebUIInspector::StartPicking([](FNativeWebUIInspectable*, Rml::Element*) {});
+	TestTrue(TEXT("Picking starts"), FNativeWebUIInspector::IsPicking());
+	FNativeWebUIInspector::StopPicking();
+	TestFalse(TEXT("and stops"), FNativeWebUIInspector::IsPicking());
+	return true;
+}
+#endif
 
 #endif

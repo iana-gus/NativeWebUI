@@ -18,6 +18,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `FNativeWebUITextInput` | same, private | Connects the focused text field to Unreal's input method system (IME) |
 | `FNativeWebUIDocument` | same, private | Runs the scripts linked from a document |
 | `FNativeWebUIScript` | same, private | JavaScript for one document: elements, events, timers and logging |
+| `FNativeWebUIInspector`, `SNativeWebUIInspector` | same, private | The element inspector, left out of Shipping builds: a list of every widget's view, the highlight drawn over the selected element, picking, and the Slate panel that shows elements, styles, values and each view's log. Opened with the console command `NativeWebUI.Inspector`, which the editor's Tools menu runs |
 | `native-web-ui` | `Plugins/NativeWebUI/React` | TypeScript package that lets React create and change RmlUi elements |
 | `QuickJSLibrary` | `Plugins/NativeWebUI/Source/QuickJSLibrary` | Unmodified QuickJS-ng source |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source, compiled by Unreal's build tool |
@@ -63,6 +64,10 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
   system of the plugin's own. The keys become Slate's navigation config, because Slate, not Enhanced Input, delivers keys to
   focused widgets, including in **UI Only** mode where input actions do not run. The actions' triggers and modifiers are therefore
   ignored. The UI's actions do not consume input, so they never hide a game mapping of the same key.
+- **The inspector is a Slate window, not RmlUi's debugger.** RmlUi's debugger draws inside the inspected context, so it would be
+  confined to the widget's texture, cover the UI, and could not be clicked in a HUD that ignores the mouse. The Slate window works
+  for widgets of any size, in the editor and in Development games. Its highlight is drawn by Slate over the widget, so the
+  document is not recorded again. Picking ignores `pointer-events` and finds the innermost visible element itself.
 - **Scripts are built ahead of time.** Node.js is only a development tool. The built files are committed, so the project runs
   without it.
 

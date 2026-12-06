@@ -9,6 +9,7 @@
 #include "ContentBrowserFileDataSource.h"
 #include "Editor.h"
 #include "GameDelegates.h"
+#include "HAL/IConsoleManager.h"
 #include "IContentBrowserDataModule.h"
 #include "Interfaces/IPluginManager.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -239,6 +240,17 @@ private:
 		MoveNewFileEntries();
 		UToolMenus::Get()->ExtendMenu("ContentBrowser.ItemContextMenu.NativeWebUIData")
 			->AddDynamicSection("NativeWebUIDynamic", FNewToolMenuDelegate::CreateStatic(&FNativeWebUIContentBrowserModule::AddMenuEntries));
+
+		// The inspector lives in the runtime module, which opens it with a console command in games too.
+		UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools")->FindOrAddSection("Debug", LOCTEXT("DebugSection", "Debug")).AddMenuEntry(
+			"NativeWebUIInspector", LOCTEXT("Inspector", "Native Web UI Inspector"),
+			LOCTEXT("InspectorTip", "Shows the elements, styles, values and log of each Native Web UI widget. In a game, use the console command NativeWebUI.Inspector."),
+			FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([] {
+				if (IConsoleObject* Command = IConsoleManager::Get().FindConsoleObject(TEXT("NativeWebUI.Inspector")))
+				{
+					Command->AsCommand()->Execute({}, nullptr, *GLog);
+				}
+			})));
 	}
 
 	static inline const FText NewFileMenuName = LOCTEXT("NewFileMenu", "Web UI");

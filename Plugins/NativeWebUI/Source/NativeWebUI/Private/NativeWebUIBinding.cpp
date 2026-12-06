@@ -44,6 +44,19 @@ TOptional<TArray<FString>> FNativeWebUIBinding::GetChangesSince(uint32 SeenRevis
 	return Names;
 }
 
+TArray<FString> FNativeWebUIBinding::GetNames() const
+{
+	TArray<FString> Names;
+	for (const auto& [Name, Entry] : Entries)
+	{
+		if (Entry.Value)
+		{
+			Names.Add(FromRml(Name));
+		}
+	}
+	return Names;
+}
+
 TSharedPtr<FJsonValue> FNativeWebUIBinding::GetValue(const FString& Name) const
 {
 	const auto Found = Entries.find(ToRml(Name));
