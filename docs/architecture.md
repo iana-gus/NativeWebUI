@@ -18,7 +18,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `FNativeWebUITextInput` | same, private | Connects the focused text field to Unreal's input method system (IME) |
 | `FNativeWebUIDocument` | same, private | Runs the scripts linked from a document |
 | `FNativeWebUIScript` | same, private | JavaScript for one document: elements, events, timers and logging |
-| `FNativeWebUIInspector`, `SNativeWebUIInspector` | same, private | The element inspector, left out of Shipping builds: a list of every widget's view, the highlight drawn over the selected element, picking, and the Slate panel that shows elements, styles, values and each view's log. Opened with the console command `NativeWebUI.Inspector`, which the editor's Tools menu runs |
+| `FNativeWebUIInspector`, `SNativeWebUIInspector` | same, private | The element inspector, left out of Shipping builds: a list of every widget's view, the highlight drawn over the selected element, picking, and the Slate panel that shows elements, styles, values and each view's log. Its tab is listed in the editor's Tools > Instrumentation > Debug, and the console command `NativeWebUI.Inspector` opens it in games too |
 | `native-web-ui` | `Plugins/NativeWebUI/React` | TypeScript package that lets React create and change RmlUi elements |
 | `QuickJSLibrary` | `Plugins/NativeWebUI/Source/QuickJSLibrary` | Unmodified QuickJS-ng source |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source, compiled by Unreal's build tool |

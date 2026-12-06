@@ -44,7 +44,7 @@ You can also add a **Native Web UI** widget to an existing Widget Blueprint and 
 </rml>
 ```
 
-To see a widget's elements, where each style comes from, and its values and log, open **Tools > Native Web UI Inspector**, or run
+To see a widget's elements, where each style comes from, and its values and log, open **Tools > Instrumentation > Debug > Native Web UI Inspector**, or run
 `NativeWebUI.Inspector` in a game's console. The [guide](docs/guide.md#inspecting-a-widget) explains it.
 
 Double-click a markup, stylesheet, component or script file to open it in your text editor. Saved changes show at once, even while

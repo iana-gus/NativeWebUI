@@ -799,7 +799,7 @@ A [RenderDoc](https://renderdoc.org) capture shows each draw: start the game wit
 ## Inspecting a widget
 
 The inspector shows what is in a widget and why it looks the way it does, as a browser's developer tools do. In the editor, choose
-**Tools > Native Web UI Inspector**. In a Development game, open the console and run `NativeWebUI.Inspector`. It is left out of
+**Tools > Instrumentation > Debug > Native Web UI Inspector**. In a Development game, open the console and run `NativeWebUI.Inspector`. It is left out of
 Shipping builds.
 
 - **The list at the top** has every Native Web UI widget that exists, by document and size. Widgets that are not on screen say so.

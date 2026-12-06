@@ -35,6 +35,12 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/SWindow.h"
 
+#if WITH_EDITOR
+#include "Framework/Docking/TabManager.h"
+#include "WorkspaceMenuStructure.h"
+#include "WorkspaceMenuStructureModule.h"
+#endif
+
 namespace
 {
 	const TCHAR* Page = TEXT(R"(<rml><head><style>
@@ -1030,6 +1036,15 @@ bool FNativeWebUIInspectorTest::RunTest(const FString&)
 		Highlighted.Expect(TEXT("Outside is unchanged"), 5, 5, FColor(0x33, 0x33, 0x33));
 	}
 	FNativeWebUIInspector::SetHighlight(nullptr, nullptr);
+
+#if WITH_EDITOR
+	if (GIsEditor)
+	{
+		const TSharedPtr<FTabSpawnerEntry> Tab = FGlobalTabmanager::Get()->FindTabSpawnerFor(FNativeWebUIInspector::TabName);
+		const TSharedRef<FWorkspaceItem> Debug = WorkspaceMenu::GetMenuStructure().GetDeveloperToolsDebugCategory();
+		TestTrue(TEXT("The inspector is in Tools > Instrumentation > Debug"), Tab.IsValid() && Tab->GetParent() == Debug);
+	}
+#endif
 
 	FNativeWebUIInspector::StartPicking([](FNativeWebUIInspectable*, Rml::Element*) {});
 	TestTrue(TEXT("Picking starts"), FNativeWebUIInspector::IsPicking());

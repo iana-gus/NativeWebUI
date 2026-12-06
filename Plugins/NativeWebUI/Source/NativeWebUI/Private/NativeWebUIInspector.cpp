@@ -16,12 +16,15 @@
 #include "Styling/CoreStyle.h"
 #include "Widgets/Docking/SDockTab.h"
 
+#if WITH_EDITOR
+#include "WorkspaceMenuStructure.h"
+#include "WorkspaceMenuStructureModule.h"
+#endif
+
 #define LOCTEXT_NAMESPACE "NativeWebUIInspector"
 
 namespace
 {
-	const FName TabName("NativeWebUIInspector");
-
 	TArray<FNativeWebUIInspectable*> GViews;
 	uint32 GNextId = 1;
 	uint32 GHighlightView = 0;
@@ -174,6 +177,7 @@ void FNativeWebUILog::Clear()
 }
 
 FSimpleMulticastDelegate FNativeWebUIInspector::OnShutdown;
+const FName FNativeWebUIInspector::TabName("NativeWebUIInspector");
 
 void FNativeWebUIInspector::Register(FNativeWebUIInspectable& View)
 {
@@ -210,15 +214,28 @@ void FNativeWebUIInspector::Open()
 		return;
 	}
 	// In a game, Unreal opens a nomad tab in a window of its own.
-	if (!FGlobalTabmanager::Get()->HasTabSpawner(TabName))
-	{
-		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TabName, FOnSpawnTab::CreateLambda([](const FSpawnTabArgs&) {
-			return SNew(SDockTab).TabRole(ETabRole::NomadTab)[SNew(SNativeWebUIInspector)];
-		}))
-		.SetDisplayName(LOCTEXT("Title", "Native Web UI Inspector"))
-		.SetMenuType(ETabSpawnerMenuType::Hidden);
-	}
+	RegisterTab();
 	FGlobalTabmanager::Get()->TryInvokeTab(TabName);
+}
+
+void FNativeWebUIInspector::RegisterTab()
+{
+	if (!FSlateApplication::IsInitialized() || FGlobalTabmanager::Get()->HasTabSpawner(TabName))
+	{
+		return;
+	}
+	FTabSpawnerEntry& Entry = FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TabName, FOnSpawnTab::CreateLambda([](const FSpawnTabArgs&) {
+		return SNew(SDockTab).TabRole(ETabRole::NomadTab)[SNew(SNativeWebUIInspector)];
+	}))
+	.SetDisplayName(LOCTEXT("Title", "Native Web UI Inspector"))
+	.SetTooltipText(LOCTEXT("Tooltip", "Shows the elements, styles, values and log of each Native Web UI widget. In a game, run NativeWebUI.Inspector in the console."))
+	.SetMenuType(ETabSpawnerMenuType::Hidden);
+#if WITH_EDITOR
+	if (GIsEditor)
+	{
+		Entry.SetGroup(WorkspaceMenu::GetMenuStructure().GetDeveloperToolsDebugCategory()).SetMenuType(ETabSpawnerMenuType::Enabled);
+	}
+#endif
 }
 
 void FNativeWebUIInspector::SetHighlight(FNativeWebUIInspectable* View, Rml::Element* Element)

@@ -16,7 +16,8 @@ public class NativeWebUI : ModuleRules
 		}
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.Add("Projects");
+			// "Projects" finds the plugin's files; "WorkspaceMenuStructure" puts the inspector in Tools > Instrumentation > Debug.
+			PrivateDependencyModuleNames.AddRange(new string[] { "Projects", "WorkspaceMenuStructure" });
 		}
 
 		// Stylesheets and markup are plain files, so they must be staged explicitly.

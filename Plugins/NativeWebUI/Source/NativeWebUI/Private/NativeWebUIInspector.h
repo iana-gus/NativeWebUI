@@ -65,6 +65,12 @@ public:
 	/** Opens the inspector: a tab in the editor, a window in a game. */
 	static void Open();
 
+	/** Makes the inspector's tab known. In the editor, this lists it in Tools > Instrumentation > Debug. */
+	static void RegisterTab();
+
+	/** The inspector's tab. */
+	static const FName TabName;
+
 	/** The element drawn with its boxes over the game. */
 	static void SetHighlight(FNativeWebUIInspectable* View, Rml::Element* Element);
 	static Rml::Element* GetHighlight();
