@@ -15,7 +15,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread. Its shaders are in `Plugins/NativeWebUI/Shaders` |
 | `FNativeWebUIData` | `Plugins/NativeWebUI/Source/NativeWebUI` | Named values shown by markup, kept as JSON. Its RmlUi side, `FNativeWebUIBinding`, is private |
 | `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, translation, clipboard, logging |
-| `FNativeWebUITextInput` | same, private | Connects the focused text field to Unreal's input method system (IME) |
+| `FNativeWebUITextInput` | same, private | Connects the focused text field to Unreal's input method system (IME) and to the platform's on-screen keyboard |
 | `FNativeWebUIDocument` | same, private | Runs the scripts linked from a document |
 | `FNativeWebUIScript` | same, private | JavaScript for one document: elements, events, timers and logging |
 | `FNativeWebUIInspector`, `SNativeWebUIInspector` | same, private | The element inspector, left out of Shipping builds: a list of every widget's view, the highlight drawn over the selected element, picking, and the Slate panel that shows elements, styles, values and each view's log. Its tab is listed in the editor's Tools > Instrumentation > Debug, and the console command `NativeWebUI.Inspector` opens it in games too |
@@ -53,6 +53,10 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
   render costs about 0.32 ms of QuickJS time per frame, Preact about 0.20 ms, and markup data binding none (widget totals 0.47, 0.34
   and 0.11 ms). Preact would also load faster, about 3 ms instead of 13. React was kept. Values that change
   every frame are better shown with markup data binding, which neither framework can match.
+- **Scripts have a time and a memory limit.** QuickJS's interrupt handler stops JavaScript that runs longer than the time limit
+  since the game last called into it, so an endless loop costs one long frame instead of the game. Each document's engine has its
+  own memory limit. The engine measures its stack from where each call enters JavaScript, since that depth differs between calls.
+  The limits are project settings, in `UNativeWebUISettings`.
 - **Each document has its own JavaScript engine.** Documents cannot affect each other, and closing one frees everything. The
   cost is about 8 ms and 1.4 MB for each document that uses React (desktop PC, Development build). Sharing an engine is
   possible if games need many at once.

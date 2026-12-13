@@ -11,6 +11,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "InputAction.h"
@@ -530,6 +531,123 @@ bool FNativeWebUIScriptTest::RunTest(const FString&)
 	TestEqual(TEXT("Click handled"), Widget->GetElementMarkup(TEXT("result")), FString(TEXT("click 0 removed")));
 	TestFalse(TEXT("Button removed"), Widget->GetElementBounds(TEXT("button")).IsSet());
 	Widget->Tick(Geometry, 0, 0);
+	return true;
+}
+
+/** Where the platform has an on-screen keyboard, clicking a text field or pressing accept on it shows the keyboard, whose text reaches the field. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIVirtualKeyboardTest, "NativeWebUI.VirtualKeyboard",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIVirtualKeyboardTest::RunTest(const FString&)
+{
+	IConsoleVariable* Setting = IConsoleManager::Get().FindConsoleVariable(TEXT("NativeWebUI.VirtualKeyboard"));
+	if (!TestNotNull(TEXT("The console variable exists"), Setting))
+	{
+		return false;
+	}
+	bool bShown = false;
+	int32 NumShown = 0;
+	TSharedPtr<IVirtualKeyboardEntry> Entry;
+	FNativeWebUITextInput::ShowVirtualKeyboardForTests = [&](bool bShow, TSharedPtr<IVirtualKeyboardEntry> InEntry) {
+		bShown = bShow;
+		NumShown += bShow ? 1 : 0;
+		if (bShow)
+		{
+			Entry = InEntry;
+		}
+	};
+	ON_SCOPE_EXIT
+	{
+		FNativeWebUITextInput::ShowVirtualKeyboardForTests = nullptr;
+		Setting->Set(0, ECVF_SetByCode);
+	};
+
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->SetValue(TEXT("player"), MakeShared<FJsonValueString>(TEXT("Ann")));
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; font-family: Roboto; font-size: 20px; }
+		input, textarea { display: block; width: 300px; height: 40px; tab-index: auto; nav: auto; }
+		</style></head><body>
+		<input id="name" type="text" inputmode="email" placeholder="Your name" data-value="player"/>
+		<textarea id="notes" data-value="notes"/>
+		</body></rml>)"));
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+	const auto Click = [&](float Y) {
+		Widget->OnMouseButtonDown(Geometry, MakePointerEvent(FVector2f(100, Y)));
+		Widget->OnMouseButtonUp(Geometry, MakePointerEvent(FVector2f(100, Y)));
+		Widget->Tick(Geometry, 0, 0);
+	};
+
+	Click(20);
+	TestEqual(TEXT("Not shown where the platform has no on-screen keyboard"), NumShown, 0);
+
+	Setting->Set(1, ECVF_SetByCode);
+	Click(20);
+	if (!TestTrue(TEXT("Clicking a text field shows the keyboard"), bShown && Entry.IsValid()))
+	{
+		return false;
+	}
+	TestEqual(TEXT("It reads the field's text"), Entry->GetText().ToString(), FString(TEXT("Ann")));
+	TestEqual(TEXT("and its placeholder"), Entry->GetHintText().ToString(), FString(TEXT("Your name")));
+	TestEqual(TEXT("inputmode chooses the keys"), static_cast<int32>(Entry->GetVirtualKeyboardType()), static_cast<int32>(Keyboard_Email));
+	TestFalse(TEXT("An input is one line"), Entry->IsMultilineEntry());
+
+	Entry->SetTextFromVirtualKeyboard(FText::FromString(TEXT("Bea")), ETextEntryType::TextEntryAccepted);
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("The keyboard's text reaches the field and the game"), Widget->GetValue(TEXT("player"))->AsString(), FString(TEXT("Bea")));
+	Entry->SetTextFromVirtualKeyboard(FText::FromString(TEXT("Cy")), ETextEntryType::TextEntryCanceled);
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Cancelling keeps the text"), Widget->GetValue(TEXT("player"))->AsString(), FString(TEXT("Bea")));
+
+	Click(60);
+	TestTrue(TEXT("Another field shows the keyboard for itself"), bShown && Entry->IsMultilineEntry());
+	Entry->SetTextFromVirtualKeyboard(FText::FromString(TEXT("line one\nline two")), ETextEntryType::TextEntryAccepted);
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("A text area takes several lines"), Widget->GetValue(TEXT("notes"))->AsString(), FString(TEXT("line one\nline two")));
+
+	const int32 Before = NumShown;
+	const FKeyEvent Accept(EKeys::Gamepad_FaceButton_Bottom, FModifierKeysState(), 0, false, 0, 0);
+	TestTrue(TEXT("The accept button on a text field is handled"), Widget->OnKeyDown(Geometry, Accept).IsEventHandled());
+	TestEqual(TEXT("and shows the keyboard"), NumShown, Before + 1);
+
+	Widget->OnFocusLost(FFocusEvent(EFocusCause::Cleared, 0));
+	TestFalse(TEXT("Losing focus hides it"), bShown);
+	return true;
+}
+
+/** A script that runs too long or uses too much memory is stopped with an error, and the document's other scripts keep working. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIScriptLimitsTest, "NativeWebUI.ScriptLimits",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIScriptLimitsTest::RunTest(const FString&)
+{
+	AddExpectedErrorPlain(TEXT("A script ran for longer than 0.2 seconds and was stopped"), EAutomationExpectedErrorFlags::Contains, 2);
+	AddExpectedErrorPlain(TEXT("The document's scripts tried to use more than 16 MB"), EAutomationExpectedErrorFlags::Contains, 1);
+
+	UNativeWebUISettings* Settings = GetMutableDefault<UNativeWebUISettings>();
+	const TGuardValue<float> TimeGuard(Settings->ScriptTimeLimit, 0.2f);
+	const TGuardValue<int32> MemoryGuard(Settings->ScriptMemoryLimit, 16);
+
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	const double Start = FPlatformTime::Seconds();
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>body, div { display: block; font-family: Roboto; }</style>
+		<script>
+		const show = (id, text) => { const element = ui.createElement("div"); element.setAttribute("id", id);
+			element.insertBefore(ui.createText(text), null); ui.getElementById("root").insertBefore(element, null); };
+		</script>
+		<script>try { while (true) { } } catch { show("caught", "the time limit was caught"); }</script>
+		<script>{ const hoard = []; while (true) hoard.push(new Array(100000).fill(1)); }</script>
+		<script>{ const again = []; for (let i = 0; i < 3; ++i) again.push(new Array(100000).fill(1)); show("memory", "memory was freed"); }</script>
+		<script>function down(n) { return down(n + 1) + 1; } try { down(0); } catch (error) { show("stack", error.name); }</script>
+		<script>show("after", "still running"); setTimeout(() => { while (true) { } }, 0); setTimeout(() => show("timer", "timers run"), 0);</script>
+		</head><body><div id="root"/></body></rml>)"));
+	TestTrue(TEXT("An endless loop is stopped soon after the limit"), FPlatformTime::Seconds() - Start < 2.0);
+	TestFalse(TEXT("A script cannot catch being stopped"), Widget->GetElementBounds(TEXT("caught")).IsSet());
+	TestEqual(TEXT("A script that used too much memory is stopped, and its memory is freed"), Widget->GetElementMarkup(TEXT("memory")), FString(TEXT("memory was freed")));
+	TestEqual(TEXT("Endless recursion is a RangeError"), Widget->GetElementMarkup(TEXT("stack")), FString(TEXT("RangeError")));
+	TestEqual(TEXT("Later scripts run"), Widget->GetElementMarkup(TEXT("after")), FString(TEXT("still running")));
+
+	Widget->Tick(MakePageGeometry(), 0, 0);
+	TestEqual(TEXT("A timer after a stopped timer runs"), Widget->GetElementMarkup(TEXT("timer")), FString(TEXT("timers run")));
 	return true;
 }
 

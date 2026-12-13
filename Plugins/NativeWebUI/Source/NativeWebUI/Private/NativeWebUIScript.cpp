@@ -4,6 +4,7 @@
 
 #include "Dom/JsonValue.h"
 #include "NativeWebUIBinding.h"
+#include "NativeWebUIInputConfig.h"
 #include "NativeWebUIRuntime.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -91,7 +92,18 @@ FNativeWebUIScript::FNativeWebUIScript(Rml::ElementDocument& InDocument, const T
 			Rejections.RemoveAt(Index);
 		}
 	}, nullptr);
+	JS_SetInterruptHandler(Runtime, [](JSContext*, void* Opaque) -> int {
+		FNativeWebUIScript& Script = *static_cast<FNativeWebUIScript*>(Opaque);
+		Script.bTimedOut |= Script.Deadline > 0.0 && FPlatformTime::Seconds() > Script.Deadline;
+		return Script.bTimedOut ? 1 : 0;
+	}, this);
 	AddFunctions();
+	// After the context's own allocations, so that a small limit cannot prevent the engine from starting.
+	const int32 MemoryLimit = GetDefault<UNativeWebUISettings>()->ScriptMemoryLimit;
+	if (MemoryLimit > 0)
+	{
+		JS_SetMemoryLimit(Runtime, static_cast<size_t>(MemoryLimit) * 1024 * 1024);
+	}
 }
 
 FNativeWebUIScript::~FNativeWebUIScript()
@@ -119,9 +131,9 @@ void FNativeWebUIScript::Run(const Rml::String& Source, const Rml::String& Path)
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Script.Run");
 	// Scripts can change anything in the document.
 	FNativeWebUIRuntime::Get()->MarkChanged();
-	++Depth;
+	Enter();
 	const JSValue Result = JS_Eval(Context, Source.c_str(), Source.size(), Path.c_str(), JS_EVAL_TYPE_GLOBAL);
-	--Depth;
+	Leave();
 	Finish(Result);
 }
 
@@ -464,10 +476,22 @@ void FNativeWebUIScript::Call(JSValueConst Function, int32 NumArguments, JSValue
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Script.Call");
 	FNativeWebUIRuntime::Get()->MarkChanged();
-	++Depth;
+	Enter();
 	const JSValue Result = JS_Call(Context, Function, JS_UNDEFINED, NumArguments, Arguments);
-	--Depth;
+	Leave();
 	Finish(Result);
+}
+
+void FNativeWebUIScript::Enter()
+{
+	if (Depth++ > 0)
+	{
+		return;
+	}
+	JS_UpdateStackTop(Runtime);
+	const float Limit = GetDefault<UNativeWebUISettings>()->ScriptTimeLimit;
+	Deadline = Limit > 0.f ? FPlatformTime::Seconds() + Limit : 0.0;
+	bTimedOut = false;
 }
 
 void FNativeWebUIScript::Finish(JSValue Result)
@@ -482,7 +506,7 @@ void FNativeWebUIScript::Finish(JSValue Result)
 		return;
 	}
 
-	++Depth;
+	Enter();
 	JSContext* JobContext = nullptr;
 	while (const int Status = JS_ExecutePendingJob(Runtime, &JobContext))
 	{
@@ -491,7 +515,7 @@ void FNativeWebUIScript::Finish(JSValue Result)
 			LogException();
 		}
 	}
-	--Depth;
+	Leave();
 
 	const TArray<TPair<JSValue, JSValue>> Unhandled = MoveTemp(Rejections);
 	for (const TPair<JSValue, JSValue>& Rejection : Unhandled)
@@ -531,6 +555,17 @@ Rml::String FNativeWebUIScript::ToString(JSValueConst Value) const
 void FNativeWebUIScript::LogException()
 {
 	const JSValue Exception = JS_GetException(Context);
-	FNativeWebUIRuntime::Report(ELogVerbosity::Error, ToText(Exception));
+	FString Text = ToText(Exception);
+	if (bTimedOut && JS_IsUncatchableError(Exception))
+	{
+		Text = FString::Printf(TEXT("A script ran for longer than %g seconds and was stopped. An endless loop is the usual cause. The limit is "
+			"Script Time Limit in Project Settings > Plugins > Native Web UI.\n%s"), GetDefault<UNativeWebUISettings>()->ScriptTimeLimit, *Text);
+	}
+	else if (Text.Contains(TEXT("out of memory")))
+	{
+		Text = FString::Printf(TEXT("The document's scripts tried to use more than %d MB. The limit is Script Memory Limit in Project Settings > "
+			"Plugins > Native Web UI.\n%s"), GetDefault<UNativeWebUISettings>()->ScriptMemoryLimit, *Text);
+	}
+	FNativeWebUIRuntime::Report(ELogVerbosity::Error, Text);
 	JS_FreeValue(Context, Exception);
 }

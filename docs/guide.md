@@ -434,6 +434,22 @@ Input** data asset that names it. Choose the asset in **Project Settings > Plugi
 **Events** list makes other input actions send named events to the document. See
 [Choosing the keys and buttons](input.md#choosing-the-keys-and-buttons).
 
+### On-screen keyboard
+
+On platforms that type with an on-screen keyboard, such as consoles, phones and tablets, the widget shows it, as Unreal's own text
+boxes do:
+
+- Clicking or touching a text field shows the keyboard, and so does the gamepad's accept button on a selected text field. Enter on
+  a real keyboard still acts as Enter.
+- What the player types replaces the field's text, as typing would: the field's length limit applies, and scripts and the game see
+  the change. Accepting a one-line field presses Enter for it. Cancelling the keyboard leaves the text as it was.
+- The keyboard shows the field's `placeholder`. As in HTML, `type="password"` and the `inputmode` attribute choose its keys:
+  `numeric`, `decimal` or `tel` for numbers, `email` and `url`. A `textarea` takes several lines.
+- The keyboard closes when the field or the widget loses focus.
+
+To see which calls the plugin makes on Windows, which has no such keyboard, set the console variable
+`NativeWebUI.VirtualKeyboard 1`. Unreal's keyboard does nothing on Windows, so this only helps when debugging.
+
 ### Selection and navigation
 
 - Buttons can be selected with Tab and moved between with the arrow keys, D-pad and left stick, because `Base.rcss` gives them
@@ -624,7 +640,16 @@ ui.getElementById("reset").addEventListener("click", () => {
 - Scripts are not modules: `import` and `export` only work in React components, which are built into one file.
 - The language is modern JavaScript (ES2023), without a JIT compiler.
 - Errors, with the line they happened on, go to the Output Log, as do promises rejected without a handler.
-- An endless loop freezes the game. There is no time limit.
+- **Limits** keep a mistake from freezing or exhausting the game. Set them in **Project Settings > Plugins > Native Web UI**;
+  0 removes one.
+  - **Script Time Limit**, 1 second by default: the longest a document's JavaScript may run at once, counting a script file, an
+    event handler or a timer together with the promise callbacks after it. A script that runs longer, such as one stuck in an
+    endless loop, is stopped where it is and an error is logged. It cannot catch this. The document's other scripts, handlers
+    and timers keep working, but a React render that was stopped may leave the screen half updated.
+  - **Script Memory Limit**, 64 MB by default: the most memory one document's JavaScript may use. A document with React needs about
+    1.5 MB. The script that asks for more stops with an `out of memory` error, which it cannot reliably catch, and its memory is
+    freed. The limit applies to documents loaded after it changes.
+  - Recursion that goes too deep throws a `RangeError`, which scripts can catch.
 
 ### What scripts can use
 
@@ -766,7 +791,8 @@ available in them.
   the whole screen, costs most.
 - **Each document with React** takes about 8 ms and 1.4 MB to start on a desktop PC. Plain markup needs no JavaScript engine at
   all. Keep long-lived screens loaded rather than creating them again.
-- **Scripts run on the game thread.** Heavy work in a script, or one that never ends, delays the frame.
+- **Scripts run on the game thread.** Heavy work in a script delays the frame. One that runs longer than the script time limit, 1
+  second by default, is stopped; see [How scripts run](#how-scripts-run).
 - **React renders in an interpreter**, as QuickJS has no JIT. In the demo's HUD, changing two values every frame costs the widget
   about 0.47 ms of the game thread per frame, most of it React rendering the components that show them. The same HUD written in
   markup with `{{value}}` and `data-style-width` costs about 0.11 ms, since it runs no script. Set values only when they change, keep
@@ -931,5 +957,5 @@ These are known and not yet supported:
 - Right-to-left languages such as Arabic and Hebrew, and line breaks inside Thai sentences.
 - Touch input.
 - Elements with a shadow are limited to about 4,000 pixels in width and height.
-- A script with an endless loop freezes the game.
-- React setup and building only work on Windows, and Unreal 5.8 on Windows is the only tested platform.
+- React setup and building only work on Windows, and Unreal 5.8 on Windows is the only tested platform. The on-screen keyboard
+  has only been tested on Windows, with the platform's keyboard replaced. Consoles, phones and tablets are untested.

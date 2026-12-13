@@ -6,10 +6,14 @@
 #include "GenericPlatform/ITextInputMethodSystem.h"
 #include "Layout/Geometry.h"
 #include "NativeWebUIRuntime.h"
+#include "Widgets/Input/IVirtualKeyboardEntry.h"
 
 class SWidget;
 
-/** Lets the player type into one view's text fields with an input method editor (IME), as Chinese, Japanese and Korean need. */
+/**
+ * Lets the player type into one view's text fields with an input method editor (IME), as Chinese, Japanese and Korean need, and
+ * with the on-screen keyboard of consoles, phones and tablets.
+ */
 class FNativeWebUITextInput final : public ITextInputMethodContext, public Rml::TextInputHandler, public TSharedFromThis<FNativeWebUITextInput>
 {
 public:
@@ -28,6 +32,23 @@ public:
 
 	/** Call before the view is destroyed. */
 	void Unregister();
+
+	/** True on platforms that show an on-screen keyboard for text fields, or when NativeWebUI.VirtualKeyboard is 1. */
+	static bool NeedsVirtualKeyboard();
+
+	/**
+	 * Shows the on-screen keyboard for the focused text field, if there is one and the platform needs it. Call when the player clicks or
+	 * touches a text field, or presses the accept button on it. Returns true if the keyboard was asked for.
+	 */
+	bool ShowVirtualKeyboard(int32 UserIndex);
+	void HideVirtualKeyboard();
+	bool IsVirtualKeyboardShown() const { return bKeyboardShown; }
+
+	/** What the platform's on-screen keyboard reads and changes. */
+	TSharedRef<IVirtualKeyboardEntry> GetVirtualKeyboardEntry();
+
+	/** For tests: replaces showing and hiding the platform's keyboard, which does nothing on Windows. */
+	static inline TFunction<void(bool bShow, TSharedPtr<IVirtualKeyboardEntry> Entry)> ShowVirtualKeyboardForTests;
 
 	virtual void OnActivate(Rml::TextInputContext* InField) override;
 	virtual void OnDeactivate(Rml::TextInputContext* InField) override;
@@ -50,6 +71,11 @@ public:
 	virtual void EndComposition() override;
 
 private:
+	class FKeyboardEntry;
+
+	/** Gives the focused field text from the on-screen keyboard, which may arrive on another thread. */
+	void ApplyKeyboardText();
+
 	FString GetText() const;
 	void ShowComposition();
 
@@ -74,4 +100,8 @@ private:
 	FString KnownText;
 	FIntPoint KnownSelection = FIntPoint::ZeroValue;
 	FBox2f KnownCaret = FBox2f(ForceInit);
+
+	TSharedPtr<FKeyboardEntry> Keyboard;
+	bool bKeyboardShown = false;
+	int32 KeyboardUser = 0;
 };

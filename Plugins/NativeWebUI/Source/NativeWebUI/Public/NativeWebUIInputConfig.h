@@ -102,5 +102,21 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Input")
 	TSoftObjectPtr<UNativeWebUIInputConfig> InputConfig;
 
+	/**
+	 * The longest a document's JavaScript may run at once, in seconds: a script file, an event handler, a timer, or the promise
+	 * callbacks after one of them. A script that runs longer is stopped and an error is logged, so that a mistake such as an endless
+	 * loop cannot freeze the game. The document and its other scripts keep working. 0 removes the limit.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Scripts", meta = (ClampMin = "0", Units = "s"))
+	float ScriptTimeLimit = 1.f;
+
+	/**
+	 * The most memory one document's JavaScript may use, in megabytes. Beyond it, the script that asks for more fails with an
+	 * "out of memory" error. A document with React needs about 1.5 MB to start. Applies to documents loaded afterwards. 0 removes
+	 * the limit.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Scripts", meta = (ClampMin = "0", DisplayName = "Script Memory Limit (MB)"))
+	int32 ScriptMemoryLimit = 64;
+
 	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
 };

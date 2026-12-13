@@ -668,6 +668,11 @@ FReply SNativeWebUI::OnMouseButtonDown(const FGeometry& Geometry, const FPointer
 	View->Process([&](Rml::Context& Context) {
 		return Context.ProcessMouseButtonDown(GetButtonIndex(Event.GetEffectingButton()), GetModifiers(Event));
 	});
+	// Clicking or touching a text field shows the on-screen keyboard where the platform has one.
+	if (View->IsTyping())
+	{
+		View->TextInput->ShowVirtualKeyboard(Event.GetUserIndex());
+	}
 	return FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(SharedThis(this), EFocusCause::Mouse);
 }
 
@@ -714,6 +719,13 @@ FReply SNativeWebUI::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event
 	if (Event.IsRepeat() && (Action == EUINavigationAction::Accept || Action == EUINavigationAction::Back))
 	{
 		return FReply::Unhandled();
+	}
+	// Where the platform has an on-screen keyboard, the gamepad's accept button on a text field shows it, as with Unreal's text boxes.
+	// Enter on a real keyboard keeps its meaning.
+	if (Action == EUINavigationAction::Accept && Event.GetKey().IsGamepadKey() && View->IsTyping() && FNativeWebUITextInput::NeedsVirtualKeyboard()
+		&& View->TextInput->ShowVirtualKeyboard(Event.GetUserIndex()))
+	{
+		return FReply::Handled();
 	}
 	if (Action == EUINavigationAction::Back && !bTypes && View->SendGameEvent(TEXT("cancel")))
 	{
@@ -805,6 +817,7 @@ void SNativeWebUI::OnFocusLost(const FFocusEvent& Event)
 	View->UninstallNavigationConfig();
 	SLeafWidget::OnFocusLost(Event);
 	View->TextInput->Stop();
+	View->TextInput->HideVirtualKeyboard();
 }
 
 FCursorReply SNativeWebUI::OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const

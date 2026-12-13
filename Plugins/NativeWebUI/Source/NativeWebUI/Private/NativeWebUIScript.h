@@ -63,6 +63,13 @@ private:
 
 	void Call(JSValueConst Function, int32 NumArguments = 0, JSValueConst* Arguments = nullptr);
 
+	/**
+	 * Call before JavaScript runs. The outermost call starts the time limit and measures the stack from here, as the depth of the
+	 * native stack differs between calls.
+	 */
+	void Enter();
+	void Leave() { --Depth; }
+
 	/** Frees a result or logs its exception. Then runs promise callbacks, unless JavaScript is still running further up the stack. */
 	void Finish(JSValue Result);
 
@@ -77,6 +84,10 @@ private:
 	JSContext* Context;
 	JSClassID ElementClass = 0;
 	int32 Depth = 0;
+	/** When the running JavaScript must stop, in FPlatformTime::Seconds, or 0 for no limit. */
+	double Deadline = 0.0;
+	/** The time limit stopped the running JavaScript. */
+	bool bTimedOut = false;
 	int32 LastTimerId = 0;
 	TArray<FTimer> Timers;
 	TSet<FListener*> Listeners;

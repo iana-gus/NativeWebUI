@@ -3,6 +3,9 @@
 #include "NativeWebUITextInput.h"
 
 #include "Framework/Application/SlateApplication.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "Misc/ScopeLock.h"
 #include "Widgets/SWindow.h"
 
 namespace
@@ -36,12 +39,210 @@ namespace
 		}
 		return Index;
 	}
+
+	TAutoConsoleVariable<int32> CVarVirtualKeyboard(TEXT("NativeWebUI.VirtualKeyboard"), 0,
+		TEXT("1 asks for the on-screen keyboard when a text field is clicked or accepted, even on platforms that do not need one, to test it. ")
+		TEXT("0 asks only where the platform needs it, as on consoles, phones and tablets."));
+}
+
+/**
+ * What the platform's on-screen keyboard reads and changes. Platforms may call it from another thread, so it only touches a copy of the
+ * field's state, and text it sets is applied on the game thread.
+ */
+class FNativeWebUITextInput::FKeyboardEntry final : public IVirtualKeyboardEntry
+{
+public:
+	virtual void SetTextFromVirtualKeyboard(const FText& NewText, ETextEntryType EntryType) override
+	{
+		if (EntryType == ETextEntryType::TextEntryCanceled)
+		{
+			return;
+		}
+		FScopeLock Lock(&Mutex);
+		PendingText = NewText.ToString();
+		bPendingAccepted |= EntryType == ETextEntryType::TextEntryAccepted;
+	}
+
+	virtual void SetSelectionFromVirtualKeyboard(int Begin, int End) override
+	{
+		FScopeLock Lock(&Mutex);
+		PendingSelection = FIntPoint(FMath::Min(Begin, End), FMath::Max(Begin, End));
+	}
+
+	virtual FText GetText() const override
+	{
+		FScopeLock Lock(&Mutex);
+		return FText::FromString(PendingText.Get(Text));
+	}
+
+	virtual bool GetSelection(int& OutBegin, int& OutEnd) override
+	{
+		FScopeLock Lock(&Mutex);
+		OutBegin = Selection.X;
+		OutEnd = Selection.Y;
+		return true;
+	}
+
+	virtual FText GetHintText() const override
+	{
+		FScopeLock Lock(&Mutex);
+		return FText::FromString(Hint);
+	}
+
+	virtual EKeyboardType GetVirtualKeyboardType() const override
+	{
+		FScopeLock Lock(&Mutex);
+		return Type;
+	}
+
+	virtual FVirtualKeyboardOptions GetVirtualKeyboardOptions() const override { return FVirtualKeyboardOptions(); }
+
+	virtual bool IsMultilineEntry() const override
+	{
+		FScopeLock Lock(&Mutex);
+		return bMultiline;
+	}
+
+	/** Copies the field's state for the keyboard. Game thread. */
+	void Read(const Rml::Element& Field, const FString& InText, FIntPoint InSelection)
+	{
+		FScopeLock Lock(&Mutex);
+		Text = InText;
+		Selection = InSelection;
+		Hint = FromRml(Field.GetAttribute<Rml::String>("placeholder", ""));
+		bMultiline = Field.GetTagName() == "textarea";
+		// As in HTML, the type and inputmode attributes choose the keys.
+		const Rml::String InputMode = Field.GetAttribute<Rml::String>("inputmode", "");
+		Type = Field.GetAttribute<Rml::String>("type", "") == "password" ? Keyboard_Password
+			: InputMode == "numeric" || InputMode == "decimal" || InputMode == "tel" ? Keyboard_Number
+			: InputMode == "email" ? Keyboard_Email
+			: InputMode == "url" ? Keyboard_Web
+			: Keyboard_Default;
+	}
+
+	/** Text the keyboard set since the last call, and whether the player accepted it. Game thread. */
+	TOptional<FString> TakeText(bool& bOutAccepted, TOptional<FIntPoint>& OutSelection)
+	{
+		FScopeLock Lock(&Mutex);
+		bOutAccepted = bPendingAccepted;
+		bPendingAccepted = false;
+		OutSelection = PendingSelection;
+		PendingSelection.Reset();
+		TOptional<FString> Result = MoveTemp(PendingText);
+		PendingText.Reset();
+		return Result;
+	}
+
+private:
+	mutable FCriticalSection Mutex;
+	FString Text;
+	FIntPoint Selection = FIntPoint::ZeroValue;
+	FString Hint;
+	EKeyboardType Type = Keyboard_Default;
+	bool bMultiline = false;
+	TOptional<FString> PendingText;
+	TOptional<FIntPoint> PendingSelection;
+	bool bPendingAccepted = false;
+};
+
+bool FNativeWebUITextInput::NeedsVirtualKeyboard()
+{
+	return FPlatformApplicationMisc::RequiresVirtualKeyboard() || CVarVirtualKeyboard.GetValueOnGameThread() != 0;
+}
+
+TSharedRef<IVirtualKeyboardEntry> FNativeWebUITextInput::GetVirtualKeyboardEntry()
+{
+	if (!Keyboard)
+	{
+		Keyboard = MakeShared<FKeyboardEntry>();
+	}
+	return Keyboard.ToSharedRef();
+}
+
+bool FNativeWebUITextInput::ShowVirtualKeyboard(int32 UserIndex)
+{
+	const Rml::Element* Focused = Field && Context ? Context->GetFocusElement() : nullptr;
+	if (!Focused || !NeedsVirtualKeyboard() || !FSlateApplication::IsInitialized())
+	{
+		return false;
+	}
+	GetVirtualKeyboardEntry();
+	uint32 Begin = 0;
+	uint32 Length = 0;
+	ECaretPosition Caret;
+	GetSelectionRange(Begin, Length, Caret);
+	Keyboard->Read(*Focused, GetText(), FIntPoint(Begin, Begin + Length));
+	bKeyboardShown = true;
+	KeyboardUser = UserIndex;
+	if (ShowVirtualKeyboardForTests)
+	{
+		ShowVirtualKeyboardForTests(true, Keyboard);
+	}
+	else
+	{
+		FSlateApplication::Get().ShowVirtualKeyboard(true, UserIndex, Keyboard);
+	}
+	return true;
+}
+
+void FNativeWebUITextInput::HideVirtualKeyboard()
+{
+	if (bKeyboardShown && ShowVirtualKeyboardForTests)
+	{
+		ShowVirtualKeyboardForTests(false, nullptr);
+	}
+	else if (bKeyboardShown && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().ShowVirtualKeyboard(false, KeyboardUser);
+	}
+	bKeyboardShown = false;
+}
+
+void FNativeWebUITextInput::ApplyKeyboardText()
+{
+	if (!Keyboard)
+	{
+		return;
+	}
+	bool bAccepted = false;
+	TOptional<FIntPoint> Selection;
+	const TOptional<FString> NewText = Keyboard->TakeText(bAccepted, Selection);
+	if (!Field || !Context)
+	{
+		return;
+	}
+	if (NewText && !NewText->Equals(GetText(), ESearchCase::CaseSensitive))
+	{
+		// Replaces the whole text as typing would, so that the field's length limit applies and scripts and the game see the change.
+		SetTextInRange(0, GetText().Len(), *NewText);
+	}
+	if (Selection && Field)
+	{
+		SetSelectionRange(Selection->X, Selection->Y - Selection->X, ECaretPosition::Ending);
+	}
+	// Accepting a single line is pressing Enter, as the keyboard's Done or Go key does in a browser.
+	if (bAccepted && Field && Context->GetFocusElement() && Context->GetFocusElement()->GetTagName() != "textarea")
+	{
+		const TGuardValue<FNativeWebUIOutput*> Guard(FNativeWebUIRuntime::Get()->Output, &Output);
+		Output.bChanged = true;
+		Context->ProcessKeyDown(Rml::Input::KI_RETURN, 0);
+		Context->ProcessKeyUp(Rml::Input::KI_RETURN, 0);
+	}
+	if (Field && Context->GetFocusElement())
+	{
+		uint32 Begin = 0;
+		uint32 Length = 0;
+		ECaretPosition Caret;
+		GetSelectionRange(Begin, Length, Caret);
+		Keyboard->Read(*Context->GetFocusElement(), GetText(), FIntPoint(Begin, Begin + Length));
+	}
 }
 
 void FNativeWebUITextInput::Update(const TSharedRef<SWidget>& InWidget, const FGeometry& InGeometry)
 {
 	Widget = InWidget;
 	Geometry = InGeometry;
+	ApplyKeyboardText();
 	const Rml::Element* Focused = Field ? Context->GetFocusElement() : nullptr;
 	ITextInputMethodSystem* System = GetSystem();
 	if (!System || !Focused || !InWidget->HasKeyboardFocus() || Focused->GetAttribute<Rml::String>("type", "") == "password")
@@ -116,6 +317,7 @@ void FNativeWebUITextInput::Stop()
 
 void FNativeWebUITextInput::Unregister()
 {
+	HideVirtualKeyboard();
 	Field = nullptr;
 	Stop();
 	ITextInputMethodSystem* System = GetSystem();
@@ -131,6 +333,7 @@ void FNativeWebUITextInput::OnActivate(Rml::TextInputContext* InField)
 	if (Field != InField)
 	{
 		Stop();
+		HideVirtualKeyboard();
 		Field = InField;
 	}
 }
@@ -141,6 +344,7 @@ void FNativeWebUITextInput::OnDeactivate(Rml::TextInputContext* InField)
 	{
 		Field->SetCompositionRange(0, 0);
 		Stop();
+		HideVirtualKeyboard();
 		Field = nullptr;
 	}
 }
@@ -151,6 +355,7 @@ void FNativeWebUITextInput::OnDestroy(Rml::TextInputContext* InField)
 	{
 		Field = nullptr;
 		Stop();
+		HideVirtualKeyboard();
 	}
 }
 
