@@ -1,24 +1,105 @@
-body { font-size: 20dp; color: #f2f4f8; pointer-events: none; } /* Let the game receive all clicks. */
+/* Fonts that ship with Unreal: a condensed face for labels and numbers, and a light one for reading text. */
+@font-face { font-family: Display; src: /Engine/Slate/Fonts/Roboto-BoldCondensed.ttf; }
+@font-face { font-family: Display; src: /Engine/Slate/Fonts/Roboto-BoldCondensed.ttf; font-weight: bold; }
+@font-face { font-family: Light; src: /Engine/Slate/Fonts/Roboto-Light.ttf; }
+
+/* Let the game receive all clicks. Text keeps a soft shadow, so it reads over bright skies. */
+body { font-size: 18dp; color: #ece6da; pointer-events: none; font-effect: shadow(0dp 1dp #000000b0); }
 #app { width: 100%; height: 100%; }
-.panel { position: absolute; padding: 12dp 16dp; background-color: #0c1018b0; border-radius: 8dp; }
-.label { font-size: 17dp; color: #a9b4c8; }
 
-#objective { top: 32dp; left: 32dp; max-width: 400dp; }
+/* Small labels: condensed capitals, spaced out. */
+.tag, .vital-label, .weapon, .key, .mark {
+	font-family: Display; font-weight: normal; text-transform: uppercase; letter-spacing: 2dp;
+}
 
-#crosshair { position: absolute; top: 50%; left: 50%; width: 6dp; height: 6dp; margin: -3dp 0 0 -3dp; border-radius: 3dp; background-color: #ffffffc0; }
+/* Objective, top left: a label, the text over a shade that fades out, and a hairline. */
+#objective { position: absolute; top: 40dp; left: 48dp; width: 440dp; }
+#objective .tag { display: flex; align-items: center; font-size: 18dp; letter-spacing: 4dp; color: #ffb547; }
+.diamond { width: 8dp; height: 8dp; margin-right: 12dp; background-color: #ffb547; transform: rotate(45deg); }
+.objective-text {
+	margin-top: 6dp; padding: 6dp 60dp 8dp 20dp; font-family: Light; font-size: 30dp;
+	decorator: linear-gradient(to right, #000000a0, #00000000);
+}
+#objective .rule { width: 260dp; height: 1dp; decorator: linear-gradient(to right, #ffb547c0, #ffb54700); }
 
-#vitals { bottom: 32dp; left: 32dp; width: 340dp; }
-.row { display: flex; justify-content: space-between; align-items: center; }
-.track { height: 8dp; margin: 4dp 0 10dp 0; border-radius: 4dp; background-color: #ffffff26; }
-.fill { height: 8dp; border-radius: 4dp; transition: width 0.2s; }
-#health .fill { background-color: #e5484d; }
-#stamina .fill { background-color: #46c08a; }
-#stamina .track { margin-bottom: 2dp; }
+/* Compass, top centre. The marks fade out towards the ends. */
+#compass { position: absolute; top: 28dp; left: 50%; width: 480dp; margin-left: -240dp; height: 56dp; }
+#compass .strip {
+	position: absolute; top: 0; left: 0; width: 480dp; height: 30dp;
+	decorator: linear-gradient(to bottom, #00000070, #00000000);
+	mask-image: linear-gradient(to right, #00000000, #000000 22%, #000000 78%, #00000000);
+}
+.tick { position: absolute; top: 4dp; width: 1dp; height: 7dp; background-color: #ece6da80; }
+.mark { position: absolute; top: 3dp; width: 40dp; text-align: center; font-size: 16dp; color: #ece6dab0; }
+.mark.cardinal { font-size: 22dp; top: 0; color: #ece6da; }
+/* The objective's marker, below the marks so that the strip's fade does not hide it at the ends. */
+#objective-marker { position: absolute; top: 19dp; width: 60dp; display: flex; flex-direction: column; align-items: center;
+	transition: opacity 0.2s; }
+#objective-marker .target { width: 11dp; height: 11dp; background-color: #ffb547; transform: rotate(45deg);
+	font-effect: none; box-shadow: 0 0 6dp #000000a0; }
+#objective-marker .distance { margin-top: 5dp; font-family: Display; font-weight: normal; font-size: 17dp; letter-spacing: 1dp; color: #ffb547; }
+#objective-marker.off { opacity: 0.55; }
+#compass .needle { position: absolute; top: 0; left: 239dp; width: 2dp; height: 30dp; background-color: #ffb547; }
 
-#items { position: absolute; bottom: 32dp; left: 0; width: 100%; display: flex; justify-content: center; gap: 8dp; }
-.slot { box-sizing: border-box; width: 96dp; height: 96dp; padding: 8dp; border: 2dp #ffffff20; border-radius: 8dp; background-color: #0c1018b0; font-size: 17dp; }
-.slot.selected { border-color: #ffffff; }
-.slot .name { height: 25dp; overflow: hidden; white-space: nowrap; }
+/* Crosshair: four short arms around a dot. */
+#crosshair { position: absolute; top: 50%; left: 50%; width: 0; height: 0; }
+#crosshair .arm, #crosshair .dot { position: absolute; background-color: #ffffffd0; }
+.arm.up { left: -1dp; top: -14dp; width: 2dp; height: 8dp; }
+.arm.down { left: -1dp; top: 6dp; width: 2dp; height: 8dp; }
+.arm.left { left: -14dp; top: -1dp; width: 8dp; height: 2dp; }
+.arm.right { left: 6dp; top: -1dp; width: 8dp; height: 2dp; }
+#crosshair .dot { left: -1dp; top: -1dp; width: 2dp; height: 2dp; }
 
-#ammo { bottom: 32dp; right: 32dp; text-align: right; }
-#ammo .loaded { margin-right: 8dp; font-size: 40dp; font-weight: bold; }
+/* Health and stamina, bottom left: slanted bars split into tenths, with a trail that shows recent damage. */
+#vitals { position: absolute; bottom: 44dp; left: 48dp; width: 380dp; padding: 14dp 40dp 14dp 0; }
+/* A shade that fades out to the side and at the top and bottom, so it has no hard edges. */
+.shade { position: absolute; top: -20dp; bottom: -20dp; left: -48dp; right: 0;
+	decorator: linear-gradient(to right, #000000a0, #00000060 55%, #00000000);
+	mask-image: linear-gradient(to bottom, #00000000, #000000 30%, #000000 70%, #00000000); }
+.vital, #ammo .weapon, #ammo .counts, #ammo .pips { position: relative; }
+.vital { margin-left: 18dp; }
+.vital-head { display: flex; align-items: flex-end; height: 34dp; }
+.vital-label { flex: 1; font-size: 17dp; color: #b8b0a2; }
+.vital-value { font-family: Display; font-weight: normal; font-size: 34dp; line-height: 34dp; }
+.bar { position: relative; height: 12dp; margin: 3dp 0 10dp 0; background-color: #ffffff1a; transform: skewX(-24deg); }
+.bar .fill, .bar .trail, .bar .notches { position: absolute; top: 0; left: 0; height: 100%; }
+.bar .trail { background-color: #fff1d6a0; transition: width 0.9s cubic-in-out; }
+.bar .fill { transition: width 0.15s cubic-out; }
+.bar .notches { width: 100%; decorator: repeating-linear-gradient(to right, #00000000 0%, #00000000 9.6%, #000000c0 9.6%, #000000c0 10%); }
+#health .fill { decorator: linear-gradient(to right, #b8322b, #ff6a4d); }
+#stamina .bar { height: 6dp; }
+#stamina .vital-head { height: 28dp; }
+#stamina .vital-value { font-size: 22dp; line-height: 22dp; color: #b8b0a2; }
+#stamina .fill { decorator: linear-gradient(to right, #4fa391, #9fe3d2); }
+
+/* Low health: the number turns red and the bar pulses. */
+@keyframes warn { from { opacity: 1; } to { opacity: 0.45; } }
+.vital.low .vital-value { color: #ff6a4d; }
+.vital.low .fill { animation: warn 0.5s sine-in-out infinite alternate; }
+
+/* Items, bottom centre: slanted slots, the selected one raised and edged in amber. */
+#items { position: absolute; bottom: 44dp; left: 0; width: 100%; display: flex; justify-content: center; gap: 10dp; }
+.slot { position: relative; box-sizing: border-box; width: 108dp; height: 76dp; padding: 6dp 14dp; transition: transform 0.15s cubic-out; }
+.slot-back { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: skewX(-14deg);
+	background-color: #0000008c; border-bottom: 2dp #ffffff26; }
+.slot .key { position: relative; font-size: 15dp; color: #8f887c; }
+.slot .name { position: relative; margin-top: 2dp; font-family: Display; font-weight: normal; font-size: 21dp; white-space: nowrap; overflow: hidden; }
+.slot .count { position: absolute; right: 18dp; bottom: 7dp; font-family: Display; font-weight: normal; font-size: 18dp; color: #b8b0a2; }
+.slot.empty .slot-back { background-color: #00000052; }
+.slot.selected { transform: translateY(-6dp); }
+.slot.selected .slot-back { background-color: #000000b8; border-bottom: 3dp #ffb547;
+	decorator: linear-gradient(to top, #ffb54738, #ffb54700); }
+.slot.selected .key { color: #ffb547; }
+
+/* Ammunition, bottom right: the weapon, a large count, and a pip for each round in the magazine. */
+#ammo { position: absolute; bottom: 44dp; right: 48dp; width: 260dp; padding: 10dp 0 12dp 60dp; text-align: right; }
+#ammo .shade { left: 0; right: -48dp; decorator: linear-gradient(to left, #000000a0, #00000060 55%, #00000000); }
+.weapon { font-size: 17dp; letter-spacing: 3dp; color: #b8b0a2; }
+.counts { display: flex; justify-content: flex-end; align-items: flex-end; margin-top: 2dp; }
+.loaded { font-family: Display; font-weight: normal; font-size: 64dp; line-height: 60dp; }
+.divider { width: 2dp; height: 32dp; margin: 0 10dp 6dp 12dp; background-color: #ffb547; transform: skewX(-20deg); }
+.reserve { font-family: Display; font-weight: normal; font-size: 30dp; line-height: 36dp; color: #b8b0a2; }
+.pips { display: flex; justify-content: flex-end; gap: 2dp; margin-top: 8dp; }
+.pip { width: 4dp; height: 12dp; background-color: #ece6da; }
+.pip.spent { background-color: #ffffff26; }
+#ammo.low .loaded { color: #ff6a4d; }

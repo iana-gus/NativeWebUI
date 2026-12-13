@@ -8,6 +8,7 @@
 
 #include "NativeWebUIPauseMenu.generated.h"
 
+class ANativeWebUIDemoBeacon;
 class UInputAction;
 class UInputMappingContext;
 class UNativeWebUIWidget;
@@ -34,6 +35,9 @@ private:
 /**
  * Opens the pause menu with the Pause action: Escape, P or the gamepad's menu button in Content/Input/IMC_Game. In the editor,
  * Escape ends the session instead.
+ *
+ * Also guides the player to a beacon: each frame it gives the HUD the camera's heading and the beacon's bearing and distance,
+ * which the HUD's compass shows. North is the world's X axis and east its Y axis.
  */
 UCLASS()
 class ANativeWebUIDemoPlayerController : public APlayerController
@@ -50,12 +54,39 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Input")
 	TObjectPtr<UInputAction> PauseAction;
 
+	/** The beacon the compass points to, once the player has a pawn. */
+	ANativeWebUIDemoBeacon* GetBeacon() const { return Beacon; }
+
+	/** Within this distance, in centimetres, the player has reached the beacon and it moves to the next point. */
+	static constexpr double ReachDistance = 400.0;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
+	virtual void PlayerTick(float DeltaTime) override;
 
 private:
 	void OpenPauseMenu();
+
+	/** Finds or places the beacon, moves it on when reached, and gives the HUD the values its compass shows. */
+	void UpdateNavigation();
+
+	/** Puts the beacon at the next point around where the player started, on the ground if there is any. */
+	void MoveBeacon();
+
+	/** The HUD document, found once it is on screen. */
+	UNativeWebUIWidget* FindHUD();
+
+	UPROPERTY()
+	TObjectPtr<ANativeWebUIDemoBeacon> Beacon;
+
+	TWeakObjectPtr<UNativeWebUIWidget> HUD;
+	double NextHUDSearch = 0.0;
+	FVector Start = FVector::ZeroVector;
+	int32 BeaconPoint = 0;
+
+	/** What the HUD was last given, so that unchanged values are not sent again. */
+	TMap<FString, double> SentValues;
 
 	/** Kept, so that the menu remembers its settings. */
 	UPROPERTY()

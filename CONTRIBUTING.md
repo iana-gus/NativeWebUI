@@ -1,0 +1,91 @@
+# Contributing
+
+Thank you for helping with Native Web UI. This page explains how to build the project, test a change, and send it.
+
+Bug reports, documentation fixes and small changes are welcome as pull requests. For a new feature or a larger change, open an
+issue first and describe what you want to do: the project owner makes the architecture and product decisions, and agreeing on an
+approach first saves work on both sides. [docs/architecture.md](docs/architecture.md) explains how the plugin is built and why.
+
+## What you need
+
+- Unreal Engine 5.8. The launcher version is enough.
+- Visual Studio with the C++ tools for games ("Game development with C++").
+- [Node.js](https://nodejs.org), only to change the React package or the demo's components.
+- Windows. The plugin itself is written for every platform Unreal supports, but the React build scripts and the tests have only
+  been run on Windows so far.
+
+Open `NativeWebUI.uproject` once in the editor to compile the modules and set up the demo.
+
+## Building and testing
+
+Run these in PowerShell from the repository root. Set `$UE` to your engine folder first, for example `D:\UnrealEngine\UE_5.8`.
+Close the editor before compiling.
+
+```powershell
+# Compile the editor modules
+& "$UE\Engine\Build\BatchFiles\Build.bat" NativeWebUIEditor Win64 Development "-Project=$PWD\NativeWebUI.uproject" -WaitMutex
+
+# Plugin tests: layout, input, scripts, rendering and the editor tools
+& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" "-ExecCmds=Automation RunTests NativeWebUI;Quit" -unattended -nosplash -stdout
+
+# Demo tests: run the game and use its HUD and pause menu
+& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" /Engine/Maps/Entry -game -windowed -ResX=1280 -ResY=720 "-ExecCmds=Automation RunTests NativeWebUIDemo;Quit" -unattended -nosplash -stdout
+```
+
+Each test writes `Test Completed. Result={Success}` or `Result={Fail}` to the log, with the reason for each failure. Tests that
+compare pictures save them to `Saved/NativeWebUI`.
+
+After changes to packaging, file loading, fonts, or code that only builds outside the editor, also run the packaged test. It
+packages a Shipping game, then runs both groups of tests in a packaged Development game. It takes several minutes and writes its
+logs to `Saved/PackageTest/Logs`.
+
+```powershell
+Build\TestPackaged.bat $UE
+```
+
+## Rules for changes
+
+- **No browser.** Do not add a browser or browser engine, such as CEF, a WebView or Unreal's Web Browser plugin. The plugin draws
+  everything itself.
+- **Licences.** Every dependency must be compatible with MIT. Record each one, with its licence, in the Licence section of the
+  README. Do not read or copy source from projects whose licence does not allow it in an MIT project, such as RmlUiUnreal
+  (noncommercial licence) or Folio (Commons Clause).
+- **Upstream code.** The `Include` and `Source` folders of `RmlUiLibrary` and `QuickJSLibrary` are unchanged copies of RmlUi and
+  QuickJS-ng. Do not edit them. Work around a problem in the plugin's own code, or fix it upstream and update the copy as the
+  `README.md` beside it explains.
+- **Public headers.** Keep RmlUi and QuickJS types out of `Public/` headers. A change to a public header, a Blueprint node, a
+  setting, the React package or the `ui` object in scripts changes what games rely on: say so in the pull request.
+- **Shaders.** Run a new or changed shader with `-warp`, which renders in software, before running it on your graphics card. A
+  shader that hangs the GPU can also crash other programs that use it, such as an open editor.
+- **Tests.** Add or change a test for each change in behaviour, and run all tests before sending it. A pull request whose tests
+  fail is not merged.
+- **Documentation.** Update the docs in the same change: the [guide](docs/guide.md) for what users do, the
+  [style guide](docs/styles.md) for stylesheet properties, [input](docs/input.md) for keys and menus, and
+  [architecture](docs/architecture.md) for how the plugin works inside and the decisions behind it. Write plainly, with short
+  sentences, and describe what the reader sees and does.
+- **Style.** Follow the code around your change: Unreal's naming and formatting, tabs for indentation, and a short comment where
+  the reason for the code is not obvious. New files start with `// SPDX-License-Identifier: MIT`.
+
+## Sending a change
+
+1. Fork the repository and make a branch for your change.
+2. Make the change, with its tests and docs.
+3. Compile and run the tests.
+4. Open a pull request. Describe what changed and why, how you tested it, on which platforms, and any change to public APIs.
+   For a visible change, add a screenshot.
+
+## Reporting a bug
+
+Open an issue with:
+
+- the Unreal Engine version and the platform;
+- the smallest markup, stylesheet or component that shows the problem;
+- what you expected and what happened, with a screenshot if it is visible;
+- the lines from the Output Log that start with `LogNativeWebUI`.
+
+The [inspector](docs/guide.md#inspecting-a-widget) shows a widget's elements, the styles that apply and where they come from, and
+the document's log. It often explains the problem.
+
+## Licence
+
+By contributing, you agree that your contribution is released under the project's [MIT licence](LICENSE).

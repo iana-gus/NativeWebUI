@@ -1,25 +1,66 @@
-body { font-size: 22dp; color: #f2f4f8; }
+/* Fonts that ship with Unreal: a condensed face for headings, choices and labels, and a light one for values. */
+@font-face { font-family: Display; src: /Engine/Slate/Fonts/Roboto-BoldCondensed.ttf; }
+@font-face { font-family: Display; src: /Engine/Slate/Fonts/Roboto-BoldCondensed.ttf; font-weight: bold; }
+@font-face { font-family: Light; src: /Engine/Slate/Fonts/Roboto-Light.ttf; }
+
+body { font-size: 20dp; color: #ece6da; }
 #app, #menu { width: 100%; height: 100%; }
-#menu { display: flex; align-items: center; justify-content: center; background-color: #05070cb0; }
-#panel { width: 480dp; padding: 32dp; background-color: #10151f; border-radius: 12dp; }
-h1 { margin-bottom: 20dp; font-size: 34dp; }
 
-/* Everything that can be selected shows the same outline when it is. */
-button, input { border: 2dp transparent; border-radius: 8dp; }
-:focus-visible { border-color: #ffffff; }
+/* The game stays visible, darkest behind the menu on the left. */
+#menu { position: relative; decorator: linear-gradient(to right, #05070cf0 0%, #05070cd0 38%, #05070c70 75%, #05070c40 100%); }
 
-button { display: block; padding: 12dp; margin-top: 10dp; background-color: #232c3d; transition: background-color 0.1s; }
-button:hover, button:focus-visible { background-color: #2f6fed; }
+/* The menu is a column on the left. */
+#panel {
+	position: absolute; top: 0; bottom: 0; left: 0; width: 500dp; padding: 0 64dp 0 96dp;
+	display: flex; flex-direction: column; justify-content: center;
+	decorator: linear-gradient(to right, #0b1120f4 0%, #0b1120e8 55%, #0b112000 100%);
+}
 
-.setting { display: flex; align-items: center; justify-content: space-between; height: 52dp; }
+.kicker { display: flex; align-items: center; font-family: Display; font-weight: normal; font-size: 18dp; letter-spacing: 4dp;
+	text-transform: uppercase; color: #ffb547; }
+.diamond { width: 8dp; height: 8dp; margin-right: 12dp; background-color: #ffb547; transform: rotate(45deg); }
+h1 { margin-top: 4dp; font-family: Display; font-weight: normal; font-size: 72dp; line-height: 76dp; letter-spacing: 6dp;
+	text-transform: uppercase; font-effect: shadow(0dp 2dp #000000a0); }
+.rule { width: 100%; height: 1dp; margin: 14dp 0 26dp 0; decorator: linear-gradient(to right, #ffb547b0, #ffb54700); }
+
+/* Choices: plain capitals. The selected one brightens, moves right, and gains an amber bar and a glow that fades out. */
+button {
+	display: block; box-sizing: border-box; width: 100%; margin-top: 4dp; padding: 10dp 0 10dp 22dp; text-align: left;
+	font-family: Display; font-weight: normal; font-size: 28dp; letter-spacing: 3dp; text-transform: uppercase; color: #8f887c;
+	border-left: 3dp transparent; transition: transform color 0.12s cubic-out;
+}
+button:hover, button:focus-visible {
+	color: #ffffff; border-left-color: #ffb547; transform: translateX(10dp);
+	decorator: linear-gradient(to right, #ffb54740, #ffb54700);
+}
+button:active { color: #ffb547; }
+#back { margin-top: 26dp; }
+
+/* Settings: a label, the control, and its value, in a row that brightens while its control is selected. */
+.setting { display: flex; align-items: center; height: 54dp; border-bottom: 1dp #ffffff14; }
+.setting-label { flex: 1; font-family: Display; font-weight: normal; font-size: 18dp; letter-spacing: 2dp; text-transform: uppercase; color: #b8b0a2; }
+.setting-value { width: 52dp; text-align: right; font-family: Light; font-size: 20dp; }
 input { box-sizing: border-box; cursor: pointer; }
 
-input[type=range] { width: 220dp; height: 28dp; padding: 0 4dp; }
-slidertrack { height: 6dp; margin-top: 9dp; border-radius: 3dp; background-color: #3a465e; }
-sliderprogress { height: 6dp; border-radius: 3dp; background-color: #2f6fed; }
-sliderbar { width: 16dp; height: 16dp; margin-top: 4dp; border-radius: 8dp; background-color: #f2f4f8; }
+input[type=range] { width: 170dp; height: 28dp; }
+/* The track and its filled part are as tall as the control, so they are easy to click and touch, and draw a thin line. */
+slidertrack { height: 28dp; decorator: linear-gradient(to bottom, #ffffff00 46%, #ffffff40 46%, #ffffff40 54%, #ffffff00 54%); }
+sliderprogress { height: 28dp; decorator: linear-gradient(to bottom, #ffb54700 46%, #ffb547 46%, #ffb547 54%, #ffb54700 54%); }
+sliderbar { width: 12dp; height: 12dp; margin-top: 8dp; background-color: #ece6da; transform: rotate(45deg); }
+input[type=range]:focus-visible sliderbar, input[type=range]:hover sliderbar { background-color: #ffb547; transform: rotate(45deg) scale(1.3); }
 
-input[type=checkbox] { width: 30dp; height: 30dp; background-color: #3a465e; }
-input[type=checkbox]:checked { background-color: #2f6fed; }
+input[type=checkbox] { width: 22dp; height: 22dp; margin-left: 148dp; border: 2dp #8f887c; transform: rotate(45deg) scale(0.8); }
+input[type=checkbox]:checked { background-color: #ffb547; border-color: #ffb547; }
+input[type=checkbox]:focus-visible, input[type=checkbox]:hover { border-color: #ffffff; }
 
-input[type=text] { width: 220dp; height: 40dp; padding: 3dp 8dp; background-color: #232c3d; cursor: text; }
+input[type=text] {
+	width: 222dp; height: 36dp; padding: 6dp 8dp; font-family: Light; font-size: 20dp; cursor: text; caret-color: #ffb547;
+	border-bottom: 2dp #8f887c; background-color: #ffffff08;
+}
+input[type=text]:focus-visible, input[type=text]:hover { border-bottom-color: #ffb547; background-color: #ffffff12; }
+
+/* Button prompts, under the choices. */
+#prompts { margin-top: 56dp; display: flex; align-items: center; font-family: Display; font-weight: normal;
+	font-size: 16dp; letter-spacing: 2dp; text-transform: uppercase; color: #b8b0a2; }
+#prompts .key { padding: 3dp 8dp; margin: 0 10dp 0 0; border: 1dp #ece6da80; color: #ece6da; font-size: 14dp; }
+#prompts .prompt { margin-right: 32dp; }

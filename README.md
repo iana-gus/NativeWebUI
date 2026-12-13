@@ -5,6 +5,10 @@ browser. React and TypeScript support is at the proof-of-concept stage.
 
 **Status:** early experiment. Unreal Engine 5.8, tested on Windows only.
 
+![The demo's HUD, drawn by a React component over the game](docs/images/hud.jpg)
+
+![The demo's pause menu, which the keyboard, gamepad, mouse and touch can use](docs/images/pause-menu.png)
+
 This page gets you started. The [guide](docs/guide.md) covers everything the plugin can do, the
 [style guide](docs/styles.md) lists the stylesheet properties that work, and [input](docs/input.md) explains how menus receive
 the mouse, keyboard and gamepad.
@@ -14,6 +18,8 @@ the mouse, keyboard and gamepad.
 1. Open `NativeWebUI.uproject` with Unreal Engine 5.8 and let it compile the modules.
 2. Press Play to see an example HUD. Its React component, `Content/UI/HUD/HUD.tsx`, lists the values a game can set; those
    not set show sample data. `HUD.rcss` holds its styles.
+   The compass guides you to an amber beacon and shows its distance. Walk up to it and it moves on.
+   `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` sends the compass its values each frame.
 3. Press P, or the gamepad's menu button, for the pause menu in `Content/UI/PauseMenu`. Press it again to close the menu. The keys
    are Enhanced Input mappings in `Content/Input/IMC_Game`. Escape works too, but in Play in Editor it stops the game, so press
    Shift+Escape there.
@@ -179,6 +185,11 @@ Not supported yet: CSS grid, right-to-left languages such as Arabic and Hebrew, 
 ## Make a release
 
 Run `Build\Release.bat D:\UnrealEngine\UE_5.8`, with your own engine folder. It writes the zip to `Saved/Release`.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and send a change. [Compatibility](docs/compatibility.md)
+describes what each release keeps working.
 
 ## Licence
 

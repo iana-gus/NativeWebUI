@@ -6,6 +6,7 @@
 
 #include "Dom/JsonValue.h"
 #include "Engine/Engine.h"
+#include "EngineUtils.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -21,6 +22,8 @@
 #include "Framework/Application/SlateUser.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
+#include "NativeWebUIDemoBeacon.h"
+#include "NativeWebUIPauseMenu.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
 #include "UObject/UObjectIterator.h"
@@ -82,6 +85,77 @@ bool FNativeWebUIDemoTest::RunTest(const FString&)
 		TestTrue(TEXT("Objective"), GetMarkup(TEXT("objective")).Contains(TEXT("Reach the tower")));
 		SaveScreenshot(TEXT("HUDAfter.png"));
 	}, 1.0f));
+	return true;
+}
+
+/** The compass shows the beacon at the right bearing and distance as the player moves and turns. Run with -game. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIDemoNavigationTest, "NativeWebUIDemo.Navigation",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIDemoNavigationTest::RunTest(const FString&)
+{
+	struct FState
+	{
+		FVector BeaconBefore = FVector::ZeroVector;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	const auto GetPlayer = [] { return Cast<ANativeWebUIDemoPlayerController>(GEngine->GameViewport->GetWorld()->GetFirstPlayerController()); };
+	const auto GetNumber = [](const TCHAR* Name) {
+		const UNativeWebUIWidget* Widget = FindWidget(TEXT("HUD.rml"));
+		const TSharedPtr<FJsonValue> Value = Widget ? Widget->GetValue(Name) : nullptr;
+		return Value ? Value->AsNumber() : -1.0;
+	};
+
+	// Ten metres south-west of the beacon, facing east.
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, GetPlayer] {
+		ANativeWebUIDemoPlayerController* Player = GetPlayer();
+		if (!TestTrue(TEXT("The player has a pawn and a beacon"), Player && Player->GetPawn() && Player->GetBeacon()))
+		{
+			return;
+		}
+		const FVector Beacon = Player->GetBeacon()->GetActorLocation();
+		Player->GetPawn()->SetActorLocation(Beacon - FVector(707.1, 707.1, -100.0));
+		Player->SetControlRotation(FRotator(0.0, 90.0, 0.0));
+	}, 2.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, GetNumber] {
+		TestEqual(TEXT("Heading"), GetNumber(TEXT("heading")), 90.0);
+		TestEqual(TEXT("The beacon is to the north-east"), GetNumber(TEXT("objectiveBearing")), 45.0);
+		TestEqual(TEXT("Distance in metres"), GetNumber(TEXT("objectiveDistance")), 10.0);
+		TestTrue(TEXT("The compass shows the distance"), GetMarkup(TEXT("objective-marker")).Contains(TEXT("10 m")));
+		TestTrue(TEXT("The marker is in view"), !GetMarkup(TEXT("compass")).Contains(TEXT("off")));
+	}, 0.5f));
+
+	// From 40 metres, looking a little to the left of the beacon, its marker is right of centre, above the pillar.
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([GetPlayer] {
+		ANativeWebUIDemoPlayerController* Player = GetPlayer();
+		Player->GetPawn()->SetActorLocation(Player->GetBeacon()->GetActorLocation() - FVector(4000.0, 0.0, -100.0));
+		Player->SetControlRotation(FRotator(0.0, -15.0, 0.0));
+	}, 0.1f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, GetNumber] {
+		TestEqual(TEXT("The beacon is due north"), GetNumber(TEXT("objectiveBearing")), 0.0);
+		TestEqual(TEXT("40 metres away"), GetNumber(TEXT("objectiveDistance")), 40.0);
+		TestTrue(TEXT("The compass shows 40 m"), GetMarkup(TEXT("objective-marker")).Contains(TEXT("40 m")));
+		SaveScreenshot(TEXT("NavigationAhead.png"));
+	}, 0.5f));
+
+	// Turned away, the marker waits at the end of the compass.
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([GetPlayer] { GetPlayer()->SetControlRotation(FRotator(0.0, 225.0, 0.0)); }, 0.1f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, GetNumber] {
+		TestEqual(TEXT("Heading after turning"), GetNumber(TEXT("heading")), 225.0);
+		TestTrue(TEXT("Behind the player, the marker is dimmed"), GetMarkup(TEXT("compass")).Contains(TEXT("off")));
+	}, 0.5f));
+
+	// Reaching the beacon moves it on.
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([GetPlayer, State] {
+		ANativeWebUIDemoPlayerController* Player = GetPlayer();
+		State->BeaconBefore = Player->GetBeacon()->GetActorLocation();
+		Player->GetPawn()->SetActorLocation(State->BeaconBefore + FVector(100.0, 0.0, 100.0));
+	}, 0.1f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, GetPlayer, GetNumber, State] {
+		TestTrue(TEXT("The beacon moved"), FVector::Dist2D(GetPlayer()->GetBeacon()->GetActorLocation(), State->BeaconBefore) > 1000.0);
+		TestTrue(TEXT("The distance is to the new beacon"), GetNumber(TEXT("objectiveDistance")) > 10.0);
+		TestTrue(TEXT("Objective"), GetMarkup(TEXT("objective")).Contains(TEXT("next beacon")));
+		SaveScreenshot(TEXT("Navigation.png"));
+	}, 0.5f));
 	return true;
 }
 
