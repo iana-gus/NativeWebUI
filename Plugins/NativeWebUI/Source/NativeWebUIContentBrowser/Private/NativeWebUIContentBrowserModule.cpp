@@ -16,8 +16,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
-#include "NativeWebUIInputConfig.h"
 #include "NativeWebUILiveReload.h"
+#include "NativeWebUISettings.h"
 #include "NativeWebUIWidget.h"
 #include "Styling/SlateIconFinder.h"
 #include "Subsystems/AssetEditorSubsystem.h"
@@ -78,7 +78,7 @@ private:
 	/** Project Settings refers to the input asset only by path, which the cooker does not follow by itself. */
 	static void AddInputConfigToCook(TConstArrayView<const ITargetPlatform*>, TArray<FName>& PackagesToCook, TArray<FName>&)
 	{
-		const FSoftObjectPath& Path = GetDefault<UNativeWebUISettings>()->InputConfig.ToSoftObjectPath();
+		const FSoftObjectPath& Path = GetDefault<UNativeWebUISettings>()->DefaultInput.ToSoftObjectPath();
 		if (!Path.IsNull())
 		{
 			PackagesToCook.AddUnique(Path.GetLongPackageFName());

@@ -12,6 +12,7 @@
 #include "Framework/Application/NavigationConfig.h"
 #include "Framework/Application/SlateUser.h"
 #include "NativeWebUIDocument.h"
+#include "NativeWebUIFonts.h"
 #include "NativeWebUIInputConfig.h"
 #include "NativeWebUIInputSubsystem.h"
 #include "NativeWebUIInspector.h"
@@ -22,6 +23,9 @@
 
 namespace
 {
+	/** Changes when a font is loaded, so that every document lays out its text again. */
+	uint32 GFontRevision = 0;
+
 	int GetModifiers(const FInputEvent& Event)
 	{
 		return (Event.IsControlDown() ? Rml::Input::KM_CTRL : 0) | (Event.IsShiftDown() ? Rml::Input::KM_SHIFT : 0)
@@ -172,12 +176,12 @@ public:
 		// Animations, transitions, the blinking caret and smooth scrolling ask RmlUi for an update at a time, which may be now.
 		const double Now = FPlatformTime::Seconds();
 		if (Active->GetDimensions() != Size || Active->GetDensityIndependentPixelRatio() != Scale || BindingRevision != SeenBindingRevision
-			|| FontRevision != SeenFontRevision || Now >= NextUpdateTime)
+			|| GFontRevision != SeenFontRevision || Now >= NextUpdateTime)
 		{
 			Output.bChanged = true;
 		}
 		SeenBindingRevision = BindingRevision;
-		SeenFontRevision = FontRevision;
+		SeenFontRevision = GFontRevision;
 		Active->SetDimensions(Size);
 		Active->SetDensityIndependentPixelRatio(Scale);
 		Data->GetBinding().Flush(*Active);
@@ -200,9 +204,6 @@ public:
 		Output.bChanged = false;
 		return bChanged;
 	}
-
-	/** Changes when a font is loaded. */
-	static inline uint32 FontRevision = 0;
 
 	/** Presses and releases a key, for buttons that act as one. Returns true if the document used it. */
 	bool PressKey(Rml::Input::KeyIdentifier Key, int Modifiers = 0)
@@ -556,14 +557,14 @@ TSharedPtr<FJsonValue> SNativeWebUI::GetValue(const FString& Name) const
 	return View->Data->GetValue(Name);
 }
 
-bool SNativeWebUI::SetElementText(const FString& ElementId, const FString& Text)
+bool SNativeWebUI::SetElementText(const FString& ElementId, const FText& Text)
 {
 	Rml::Element* Element = View->FindToChange(ElementId);
 	if (Element)
 	{
 		// A text node, unlike markup, shows "{{" as it is.
 		Element->SetInnerRML("");
-		Element->AppendChild(Element->GetOwnerDocument()->CreateTextNode(ToRml(Text)));
+		Element->AppendChild(Element->GetOwnerDocument()->CreateTextNode(ToRml(Text.ToString())));
 	}
 	return Element != nullptr;
 }
@@ -602,10 +603,10 @@ TOptional<FBox2f> SNativeWebUI::GetElementBounds(const FString& ElementId) const
 	return FBox2f(FVector2f(Position.x, Position.y), FVector2f(Position.x + Size.x, Position.y + Size.y));
 }
 
-bool SNativeWebUI::LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic)
+bool NativeWebUI::LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic)
 {
 	FNativeWebUIRuntime* Runtime = FNativeWebUIRuntime::Get();
-	++FView::FontRevision;
+	++GFontRevision;
 	return Runtime && Runtime->LoadFont(Path, Family, bBold, bItalic);
 }
 

@@ -4,7 +4,6 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
-#include "Engine/DeveloperSettings.h"
 #include "InputCoreTypes.h"
 
 #include "NativeWebUIInputConfig.generated.h"
@@ -18,7 +17,7 @@ class ULocalPlayer;
  * Which Enhanced Input actions move the selection, accept and go back, and which send named events to the document. The keys come
  * from each player's Enhanced Input mappings, so remapping a key in Enhanced Input changes it in documents too. The plugin's own
  * asset, /NativeWebUI/Input/DA_NativeWebUIInput, has Unreal's usual keys. Choose an asset for the whole game in
- * Project Settings > Plugins > Native Web UI, or on a single widget.
+ * Project Settings > Plugins > Native Web UI (see NativeWebUISettings.h), or on a single widget.
  */
 UCLASS(BlueprintType, meta = (DisplayName = "Native Web UI Input"))
 class NATIVEWEBUI_API UNativeWebUIInputConfig : public UDataAsset
@@ -84,39 +83,4 @@ public:
 
 	/** Makes a Slate navigation config with the keys of the actions. */
 	TSharedRef<FNavigationConfig> MakeNavigationConfig(const ULocalPlayer* Player = nullptr) const;
-};
-
-/** Project Settings > Plugins > Native Web UI. */
-UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Native Web UI"))
-class NATIVEWEBUI_API UNativeWebUISettings : public UDeveloperSettings
-{
-	GENERATED_BODY()
-
-public:
-	UNativeWebUISettings();
-
-	/**
-	 * Keys and buttons for every widget while the game runs, including ordinary UMG widgets, since it becomes each player's Slate
-	 * navigation config. A Native Web UI widget can use another asset. Empty keeps Unreal's defaults. It is cooked with the game.
-	 */
-	UPROPERTY(Config, EditAnywhere, Category = "Input")
-	TSoftObjectPtr<UNativeWebUIInputConfig> InputConfig;
-
-	/**
-	 * The longest a document's JavaScript may run at once, in seconds: a script file, an event handler, a timer, or the promise
-	 * callbacks after one of them. A script that runs longer is stopped and an error is logged, so that a mistake such as an endless
-	 * loop cannot freeze the game. The document and its other scripts keep working. 0 removes the limit.
-	 */
-	UPROPERTY(Config, EditAnywhere, Category = "Scripts", meta = (ClampMin = "0", Units = "s"))
-	float ScriptTimeLimit = 1.f;
-
-	/**
-	 * The most memory one document's JavaScript may use, in megabytes. Beyond it, the script that asks for more fails with an
-	 * "out of memory" error. A document with React needs about 1.5 MB to start. Applies to documents loaded afterwards. 0 removes
-	 * the limit.
-	 */
-	UPROPERTY(Config, EditAnywhere, Category = "Scripts", meta = (ClampMin = "0", DisplayName = "Script Memory Limit (MB)"))
-	int32 ScriptMemoryLimit = 64;
-
-	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
 };

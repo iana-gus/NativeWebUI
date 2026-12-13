@@ -4,7 +4,7 @@
 
 #include "Dom/JsonValue.h"
 #include "NativeWebUIBinding.h"
-#include "NativeWebUIInputConfig.h"
+#include "NativeWebUISettings.h"
 #include "NativeWebUIRuntime.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"

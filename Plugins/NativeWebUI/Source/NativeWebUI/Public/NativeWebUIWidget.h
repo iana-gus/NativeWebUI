@@ -30,8 +30,8 @@ public:
 	 * Keys and buttons for this document while it has focus, instead of the asset in Project Settings > Plugins > Native Web UI.
 	 * Empty uses that one, or Unreal's defaults.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Native Web UI", meta = (DisplayName = "Input"))
-	TObjectPtr<UNativeWebUIInputConfig> InputConfig;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Native Web UI")
+	TObjectPtr<UNativeWebUIInputConfig> Input;
 
 	/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
 	UPROPERTY(BlueprintAssignable, Category = "Native Web UI")

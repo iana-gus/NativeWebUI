@@ -294,7 +294,7 @@ convention. To see the plugin's assets in the Content Browser, turn on **Setting
    | **Events** | An action and a name: the action's keys send that event to the document, as **Send UI Event** does. The action can be one of the game's own, from any mapping context |
 
 3. Use it in one of two places, or both:
-   - **For the whole game**: **Project Settings > Plugins > Native Web UI > Input Config**. While the game runs, it becomes each
+   - **For the whole game**: **Project Settings > Plugins > Native Web UI > Default Input**. While the game runs, it becomes each
      player's Slate navigation config, so ordinary UMG widgets follow it too. The editor's own windows keep their keys, and Unreal's
      defaults return when the game ends. Clear the setting to keep Unreal's defaults and add no mapping context. The asset is cooked
      with the game.

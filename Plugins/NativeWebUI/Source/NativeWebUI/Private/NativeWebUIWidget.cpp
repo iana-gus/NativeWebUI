@@ -78,7 +78,7 @@ DEFINE_FUNCTION(UNativeWebUIWidget::execK2_GetValue)
 
 bool UNativeWebUIWidget::SetElementText(const FString& ElementId, const FText& Text)
 {
-	return Slate && Slate->SetElementText(ElementId, Text.ToString());
+	return Slate && Slate->SetElementText(ElementId, Text);
 }
 
 bool UNativeWebUIWidget::SetElementClass(const FString& ElementId, const FString& ClassName, bool bEnabled)
@@ -98,7 +98,7 @@ bool UNativeWebUIWidget::SendEvent(const FString& Name)
 
 void UNativeWebUIWidget::SetInputConfig(UNativeWebUIInputConfig* Config)
 {
-	InputConfig = Config;
+	Input = Config;
 	if (Slate)
 	{
 		Slate->SetInputConfig(Config);
@@ -120,9 +120,9 @@ const FText UNativeWebUIWidget::GetPaletteCategory()
 void UNativeWebUIWidget::PostEditChangeProperty(FPropertyChangedEvent& Event)
 {
 	Super::PostEditChangeProperty(Event);
-	if (Slate && Event.GetPropertyName() == GET_MEMBER_NAME_CHECKED(UNativeWebUIWidget, InputConfig))
+	if (Slate && Event.GetPropertyName() == GET_MEMBER_NAME_CHECKED(UNativeWebUIWidget, Input))
 	{
-		Slate->SetInputConfig(InputConfig);
+		Slate->SetInputConfig(Input);
 	}
 	if (Slate && Event.GetPropertyName() == GET_MEMBER_NAME_CHECKED(UNativeWebUIWidget, DocumentPath))
 	{
@@ -182,7 +182,7 @@ TSharedRef<SWidget> UNativeWebUIWidget::RebuildWidget()
 				This->OnUIEvent.Broadcast(EventName);
 			}
 		});
-	Slate->SetInputConfig(InputConfig);
+	Slate->SetInputConfig(Input);
 	return Slate.ToSharedRef();
 }
 

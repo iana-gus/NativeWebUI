@@ -153,8 +153,10 @@ actions. These classes are public:
 - `UNativeWebUIWidget`, the UMG widget, in `NativeWebUIWidget.h`.
 - `SNativeWebUI`, the Slate widget it wraps, in `SNativeWebUI.h`, for Slate code and editor tools.
 - `FNativeWebUIData`, in `NativeWebUIData.h`: values that a Slate widget shows, kept apart from it.
-- `UNativeWebUIInputConfig` and `UNativeWebUISettings`, in `NativeWebUIInputConfig.h`: the
-  [input asset](input.md#choosing-the-keys-and-buttons) and the project setting that chooses one.
+- `UNativeWebUIInputConfig`, in `NativeWebUIInputConfig.h`: the [input asset](input.md#choosing-the-keys-and-buttons).
+- `UNativeWebUISettings`, in `NativeWebUISettings.h`: the project settings, including **Default Input**, which chooses an input
+  asset for the whole game.
+- `NativeWebUI::LoadFont`, in `NativeWebUIFonts.h`: loads a font for every document.
 
 ```cpp
 #include "SNativeWebUI.h"
@@ -759,8 +761,8 @@ OpenType font, load it from a stylesheet:
 h1 { font-family: Title; }
 ```
 
-Give `font-family` one name. A list such as `Title, sans-serif` makes the text disappear. In C++, `SNativeWebUI::LoadFont` loads a
-font for every document.
+Give `font-family` one name. A list such as `Title, sans-serif` makes the text disappear. In C++, `NativeWebUI::LoadFont` in
+`NativeWebUIFonts.h` loads a font for every document.
 
 Font files are plain files, so include their folder when [packaging](#packaging-a-game).
 
@@ -936,12 +938,11 @@ All of these belong to the Native Web UI widget.
 | `bool LoadDocument(const FString& Path)` | Shows a markup file |
 | `bool LoadMarkup(const FString& Markup)` | Shows markup from a string. Relative paths in it start at `Content` |
 | `SetValue`, `GetValue` | As above |
-| `bool SetElementText(Id, Text)`, `SetElementClass(Id, Class, bEnabled)`, `SetElementStyle(Id, Property, Value)` | As in Blueprint |
+| `bool SetElementText(Id, Text)`, `SetElementClass(Id, Class, bEnabled)`, `SetElementStyle(Id, Property, Value)` | As in Blueprint. `Text` is an `FText` |
 | `bool SendEvent(const FString& Name)` | As **Send UI Event** |
 | `void SetInputConfig(const UNativeWebUIInputConfig* Config)` | As **Set UI Input** |
 | `FString GetElementMarkup(const FString& ElementId) const` | An element's contents as markup, or an empty string |
 | `TOptional<FBox2f> GetElementBounds(const FString& ElementId) const` | An element's border box in physical pixels, relative to the widget |
-| `static bool LoadFont(Path, Family, bBold, bItalic)` | Loads a font for every document |
 | `static void ReloadDocuments()` | Editor only: loads every document again, as live reload does |
 
 `FNativeWebUIData` (`NativeWebUIData.h`) holds the values a widget shows. Without one, an `SNativeWebUI` keeps its own, which are

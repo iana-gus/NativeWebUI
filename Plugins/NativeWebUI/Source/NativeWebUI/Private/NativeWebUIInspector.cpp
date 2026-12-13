@@ -300,7 +300,8 @@ int32 FNativeWebUIInspector::Paint(FNativeWebUIInspectable& View, const FGeometr
 	return Layer + 2;
 }
 
-Rml::Element* FNativeWebUIInspector::FindElementAt(FVector2f ScreenPosition, FNativeWebUIInspectable*& OutView)
+Rml::Element* FNativeWebUIInspector::FindElementAt(FVector2f ScreenPosition, FNativeWebUIInspectable*& OutView,
+	const FNativeWebUIInspectable* OnlyView)
 {
 	OutView = nullptr;
 	Rml::Element* Best = nullptr;
@@ -309,7 +310,8 @@ Rml::Element* FNativeWebUIInspector::FindElementAt(FVector2f ScreenPosition, FNa
 	{
 		Rml::ElementDocument* Document = View->GetInspectedDocument();
 		const FGeometry& Geometry = View->PaintGeometry;
-		if (!Document || GFrameCounter > View->PaintFrame + RecentFrames || !Geometry.IsUnderLocation(FVector2D(ScreenPosition)))
+		if (!Document || (OnlyView && View != OnlyView) || GFrameCounter > View->PaintFrame + RecentFrames
+			|| !Geometry.IsUnderLocation(FVector2D(ScreenPosition)))
 		{
 			continue;
 		}

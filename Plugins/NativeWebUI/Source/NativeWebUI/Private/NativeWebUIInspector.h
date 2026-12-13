@@ -80,9 +80,10 @@ public:
 
 	/**
 	 * The innermost visible element at a point in Slate's desktop space, among the views painted in the last frames, ignoring
-	 * pointer-events so that HUDs can be inspected. Sets OutView to its view.
+	 * pointer-events so that HUDs can be inspected. Sets OutView to its view. OnlyView, if set, limits the search to one view.
 	 */
-	static Rml::Element* FindElementAt(FVector2f ScreenPosition, FNativeWebUIInspectable*& OutView);
+	static Rml::Element* FindElementAt(FVector2f ScreenPosition, FNativeWebUIInspectable*& OutView,
+		const FNativeWebUIInspectable* OnlyView = nullptr);
 
 	/** In pick mode, the element under the mouse is highlighted, and a click selects it. Escape stops. */
 	static void StartPicking(TFunction<void(FNativeWebUIInspectable*, Rml::Element*)> OnPicked);

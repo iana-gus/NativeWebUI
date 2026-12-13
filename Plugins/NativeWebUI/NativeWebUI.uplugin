@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
-	"Version": 1,
-	"VersionName": "0.1.0",
+	"Version": 2,
+	"VersionName": "0.2.0",
 	"FriendlyName": "Native Web UI",
 	"Description": "Build Unreal interfaces with web-style markup and stylesheets, rendered natively.",
 	"Category": "UI",
@@ -9,7 +9,7 @@
 	"EngineVersion": "5.8.0",
 	"EnabledByDefault": false,
 	"CanContainContent": true,
-	"IsExperimentalVersion": true,
+	"IsBetaVersion": true,
 	"Modules": [
 		{
 			"Name": "RmlUiLibrary",

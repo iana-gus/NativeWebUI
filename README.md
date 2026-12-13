@@ -1,9 +1,10 @@
 # Native Web UI
 
 Build Unreal Engine interfaces with web-style markup and stylesheets. Unreal draws them directly: there is no embedded
-browser. React and TypeScript support is at the proof-of-concept stage.
+browser. User interfaces can also be written as React components in TypeScript.
 
-**Status:** early experiment. Unreal Engine 5.8, tested on Windows only.
+**Status:** beta, version 0.2. Unreal Engine 5.8 on Windows. Other platforms are expected to work but are untested. Until 1.0,
+any release may change the API; [compatibility](docs/compatibility.md) says what 1.0 will keep stable.
 
 ![The demo's HUD, drawn by a React component over the game](docs/images/hud.jpg)
 

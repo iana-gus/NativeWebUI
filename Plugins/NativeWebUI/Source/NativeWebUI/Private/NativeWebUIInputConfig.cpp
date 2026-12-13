@@ -12,6 +12,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "NativeWebUIInputSubsystem.h"
+#include "NativeWebUISettings.h"
 
 namespace
 {
@@ -120,16 +121,11 @@ TSharedRef<FNavigationConfig> UNativeWebUIInputConfig::MakeNavigationConfig(cons
 	return Config;
 }
 
-UNativeWebUISettings::UNativeWebUISettings()
-	: InputConfig(FSoftObjectPath(TEXT("/NativeWebUI/Input/DA_NativeWebUIInput.DA_NativeWebUIInput")))
-{
-}
-
 void UNativeWebUIInputSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Collection.InitializeDependency<UEnhancedInputLocalPlayerSubsystem>();
 	Super::Initialize(Collection);
-	ProjectConfig = GetDefault<UNativeWebUISettings>()->InputConfig.LoadSynchronous();
+	ProjectConfig = GetDefault<UNativeWebUISettings>()->DefaultInput.LoadSynchronous();
 	if (UEnhancedInputLocalPlayerSubsystem* Input = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
 	{
 		Input->ControlMappingsRebuiltDelegate.AddDynamic(this, &UNativeWebUIInputSubsystem::Apply);

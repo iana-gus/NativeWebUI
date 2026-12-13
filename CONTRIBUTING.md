@@ -43,6 +43,10 @@ logs to `Saved/PackageTest/Logs`.
 Build\TestPackaged.bat $UE
 ```
 
+There is no automatic build or test run for pull requests yet: Unreal is too large for hosted runners, and a self-hosted runner
+would run pull requests' code on a maintainer's computer. Run the tests yourself and say in the pull request which ones you ran.
+Maintainers run the packaged test before each release.
+
 ## Rules for changes
 
 - **No browser.** Do not add a browser or browser engine, such as CEF, a WebView or Unreal's Web Browser plugin. The plugin draws

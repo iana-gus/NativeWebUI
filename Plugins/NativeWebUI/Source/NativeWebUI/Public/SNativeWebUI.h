@@ -45,7 +45,7 @@ public:
 	 * Change an element of the current document. Return false if no element has that id. If the markup contains NSLOCTEXT, changing the
 	 * language loads the document again, which undoes these changes.
 	 */
-	bool SetElementText(const FString& ElementId, const FString& Text);
+	bool SetElementText(const FString& ElementId, const FText& Text);
 	bool SetElementClass(const FString& ElementId, const FString& ClassName, bool bEnabled);
 	bool SetElementStyle(const FString& ElementId, const FString& Property, const FString& Value);
 
@@ -67,9 +67,6 @@ public:
 	 * or Unreal's defaults. See NativeWebUIInputConfig.h.
 	 */
 	void SetInputConfig(const UNativeWebUIInputConfig* Config);
-
-	/** Registers a TrueType or OpenType font for use with the font-family property. */
-	static bool LoadFont(const FString& Path, const FString& Family, bool bBold = false, bool bItalic = false);
 
 #if WITH_EDITOR
 	/** Makes every widget load its document again at its next tick. Values set by the game are kept; scripts start over. */

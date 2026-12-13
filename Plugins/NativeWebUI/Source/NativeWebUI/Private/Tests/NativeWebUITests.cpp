@@ -25,6 +25,8 @@
 #include "Misc/Paths.h"
 #include "NativeWebUIBinding.h"
 #include "NativeWebUIInputConfig.h"
+#include "NativeWebUISettings.h"
+#include "UObject/CoreRedirects.h"
 #include "NativeWebUIInputSubsystem.h"
 #include "NativeWebUIInspector.h"
 #include "NativeWebUIRenderer.h"
@@ -86,7 +88,7 @@ bool FNativeWebUILayoutTest::RunTest(const FString&)
 	}
 	TestEqual(TEXT("flex: 1 takes a quarter"), A->Max.X, 100.0f);
 	TestEqual(TEXT("flex: 3 takes the rest"), B->GetSize().X, 300.0f);
-	TestFalse(TEXT("Unknown ids are reported"), Widget->SetElementText(TEXT("missing"), TEXT("x")));
+	TestFalse(TEXT("Unknown ids are reported"), Widget->SetElementText(TEXT("missing"), INVTEXT("x")));
 	return true;
 }
 
@@ -149,7 +151,7 @@ bool FNativeWebUIDataTest::RunTest(const FString&)
 	Widget->OnKeyChar(Geometry, FCharacterEvent(TEXT('a'), FModifierKeysState(), 0, false));
 	TestEqual(TEXT("Typed field value"), GetText(TEXT("player")), FString(TEXT("Anna")));
 
-	Widget->SetElementText(TEXT("literal"), TEXT("{{health}} <b>"));
+	Widget->SetElementText(TEXT("literal"), INVTEXT("{{health}} <b>"));
 	Widget->Tick(Geometry, 0, 0);
 	TestEqual(TEXT("Plain text is not evaluated"), Widget->GetElementMarkup(TEXT("literal")), FString(TEXT("{{health}} &lt;b&gt;")));
 	return true;
@@ -229,6 +231,38 @@ bool FNativeWebUINavigationTest::RunTest(const FString&)
 	TestTrue(TEXT("Game event outside the menu received"), Widget->SendEvent(TEXT("nextTab")));
 	Widget->Tick(Geometry, 0, 0);
 	TestEqual(TEXT("Only the innermost listener receives a game event"), FString::Join(Events, TEXT(",")), FString(TEXT("menuTab,documentTab")));
+	return true;
+}
+
+/** A project setting and a widget property saved under their names before 0.2 are still read. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISettingsTest, "NativeWebUI.Settings",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUISettingsTest::RunTest(const FString&)
+{
+	const FString Section = UNativeWebUISettings::StaticClass()->GetPathName();
+	const FString& File = UNativeWebUISettings::StaticClass()->GetConfigName();
+	FString Saved;
+	const bool bHadValue = GConfig->GetString(*Section, TEXT("DefaultInput"), Saved, File);
+	GConfig->RemoveKey(*Section, TEXT("DefaultInput"), File);
+	GConfig->SetString(*Section, TEXT("InputConfig"), TEXT("/Game/Old/DA_OldInput.DA_OldInput"), File);
+	TestEqual(TEXT("Old name"), NewObject<UNativeWebUISettings>()->DefaultInput.ToSoftObjectPath().ToString(),
+		FString(TEXT("/Game/Old/DA_OldInput.DA_OldInput")));
+
+	GConfig->SetString(*Section, TEXT("DefaultInput"), TEXT("/Game/New/DA_NewInput.DA_NewInput"), File);
+	TestNotEqual(TEXT("The new name wins"), NewObject<UNativeWebUISettings>()->DefaultInput.ToSoftObjectPath().ToString(),
+		FString(TEXT("/Game/Old/DA_OldInput.DA_OldInput")));
+
+	GConfig->RemoveKey(*Section, TEXT("InputConfig"), File);
+	GConfig->RemoveKey(*Section, TEXT("DefaultInput"), File);
+	if (bHadValue)
+	{
+		GConfig->SetString(*Section, TEXT("DefaultInput"), *Saved, File);
+	}
+
+	// Config/DefaultNativeWebUI.ini in the plugin.
+	const FCoreRedirectObjectName Widget = FCoreRedirects::GetRedirectedName(ECoreRedirectFlags::Type_Property,
+		FCoreRedirectObjectName(TEXT("/Script/NativeWebUI.NativeWebUIWidget.InputConfig")));
+	TestEqual(TEXT("Widget property"), Widget.ObjectName, FName(TEXT("Input")));
 	return true;
 }
 
@@ -1202,9 +1236,10 @@ bool FNativeWebUIInspectorTest::RunTest(const FString&)
 	Rml::Element* Panel = Document->GetElementById("panel");
 	Rml::Element* Label = Document->GetElementById("label");
 
+	// Only in this widget: in a game, the HUD may be on screen at the same position.
 	const auto Pick = [&](float X, float Y) {
 		FNativeWebUIInspectable* PickedView = nullptr;
-		const Rml::Element* Element = FNativeWebUIInspector::FindElementAt(View->PaintGeometry.LocalToAbsolute(FVector2f(X, Y)), PickedView);
+		const Rml::Element* Element = FNativeWebUIInspector::FindElementAt(View->PaintGeometry.LocalToAbsolute(FVector2f(X, Y)), PickedView, View);
 		return Element && PickedView == View ? FromRml(Element->GetId().empty() ? Element->GetTagName() : Element->GetId()) : FString();
 	};
 	TestEqual(TEXT("Picks the innermost element, although the body ignores the mouse"), Pick(40, 45), FString(TEXT("label")));
