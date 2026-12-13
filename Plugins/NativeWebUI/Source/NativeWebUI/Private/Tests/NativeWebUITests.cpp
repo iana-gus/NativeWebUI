@@ -550,6 +550,84 @@ bool FNativeWebUIScriptTest::RunTest(const FString&)
 	return true;
 }
 
+/** A tap clicks, dragging a finger scrolls without clicking, a flick keeps scrolling, and a touch on nothing goes to the game. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUITouchTest, "NativeWebUI.Touch",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUITouchTest::RunTest(const FString&)
+{
+	FString Clicked;
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI).OnElementClicked_Lambda([&](const FString& Id) { Clicked = Id; });
+	FString Items;
+	for (int32 Index = 0; Index < 20; ++Index)
+	{
+		Items += FString::Printf(TEXT("<div id=\"b%d\" class=\"item\">Item %d</div>"), Index, Index);
+	}
+	Widget->LoadMarkup(FString::Printf(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/><style>
+		body { width: 400px; height: 200px; font-family: Roboto; font-size: 14px; pointer-events: none; }
+		#list { position: absolute; left: 0; top: 0; width: 200px; height: 100px; overflow-y: auto; pointer-events: auto; }
+		.item { display: block; height: 20px; }
+		</style></head><body><div id="list">%s</div></body></rml>)"), *Items));
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+
+	constexpr uint32 Finger = 1;
+	const auto TouchEvent = [](FVector2f Position) { return FPointerEvent(0, Finger, Position, Position, 1.f, true); };
+	const auto Start = [&](float Y, float X = 50) { return Widget->OnTouchStarted(Geometry, TouchEvent(FVector2f(X, Y))).IsEventHandled(); };
+	const auto Move = [&](float Y) { Widget->OnTouchMoved(Geometry, TouchEvent(FVector2f(50, Y))); };
+	const auto End = [&](float Y, float X = 50) { return Widget->OnTouchEnded(Geometry, TouchEvent(FVector2f(X, Y))).IsEventHandled(); };
+	// The item a tap near the top of the list clicks shows how far it has scrolled.
+	const auto TopItem = [&] {
+		Clicked.Reset();
+		Start(10);
+		End(10);
+		Widget->Tick(Geometry, 0, 0);
+		return Clicked.IsEmpty() ? -1 : FCString::Atoi(*Clicked.RightChop(1));
+	};
+
+	TestTrue(TEXT("A touch on a button is the document's"), Start(10));
+	TestTrue(TEXT("and so is its end"), End(10));
+	TestEqual(TEXT("A tap clicks"), Clicked, FString(TEXT("b0")));
+	// Base.rcss gives the scrollbar its own 8 pixels at the right.
+	Start(10, 196);
+	End(10, 196);
+	TestEqual(TEXT("The default scrollbar is beside the items, not over them"), Clicked, FString(TEXT("list")));
+	TestFalse(TEXT("A touch on nothing goes to the game"), Start(150, 300));
+
+	Clicked.Reset();
+	Start(90);
+	for (const float Y : { 80.f, 70.f, 60.f, 50.f, 40.f, 30.f })
+	{
+		Move(Y);
+		Widget->Tick(Geometry, 0, 0);
+	}
+	// Resting the finger before lifting it stops the list where it is.
+	FPlatformProcess::Sleep(0.3f);
+	End(30);
+	Widget->Tick(Geometry, 0, 0);
+	TestEqual(TEXT("Dragging does not click"), Clicked, FString());
+	TestEqual(TEXT("Dragging 60 pixels scrolls three items"), TopItem(), 3);
+
+	Start(90);
+	Move(80);
+	FPlatformProcess::Sleep(0.02f);
+	Move(40);
+	End(40);
+	for (int32 Frame = 0; Frame < 20; ++Frame)
+	{
+		FPlatformProcess::Sleep(0.02f);
+		Widget->Tick(Geometry, 0, 0);
+	}
+	TestTrue(TEXT("A flick keeps scrolling after the finger lifts"), TopItem() > 6);
+
+	Clicked.Reset();
+	Start(50);
+	Widget->OnMouseCaptureLost(FCaptureLostEvent(0, Finger));
+	TestFalse(TEXT("A touch taken by another widget ends"), End(50));
+	TestEqual(TEXT("and does not click"), Clicked, FString());
+	TestTrue(TEXT("The next touch works"), TopItem() >= 0);
+	return true;
+}
+
 /** Where the platform has an on-screen keyboard, clicking a text field or pressing accept on it shows the keyboard, whose text reaches the field. */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIVirtualKeyboardTest, "NativeWebUI.VirtualKeyboard",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)

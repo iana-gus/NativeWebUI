@@ -87,6 +87,10 @@ public:
 	virtual FReply OnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnTouchStarted(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnTouchMoved(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnTouchEnded(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual void OnMouseCaptureLost(const FCaptureLostEvent& Event) override;
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FNavigationReply OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;

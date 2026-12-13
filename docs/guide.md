@@ -210,8 +210,8 @@ Inside a document, a path without a leading slash is relative to that document's
 
 RmlUi does not know HTML's elements. A tag such as `<h1>` or `<nav>` only looks and behaves as you expect because of the styles
 it gets, so **link `Base.rcss` first**. It makes `body` fill the widget with 16dp Roboto text, makes `div`, `p`, headings, lists
-and similar tags blocks, makes `b`, `i`, `span` and `a` inline, gives headings their sizes, and lets the keyboard and gamepad
-select buttons and form fields. You can invent your own tags, such as `<card>` or `<stat>`, and style them.
+and similar tags blocks, makes `b`, `i`, `span` and `a` inline, gives headings their sizes, gives scrolling elements thin grey
+scrollbars, and lets the keyboard and gamepad select buttons and form fields. You can invent your own tags, such as `<card>` or `<stat>`, and style them.
 
 These elements do more than show their contents:
 
@@ -472,7 +472,20 @@ itself. **Send UI Event** with `cancel` has the same effect as the back button.
 
 ### Touch
 
-Touch input is not supported yet.
+On touch screens, the widget answers fingers much as a phone's browser does:
+
+- A tap clicks, and a tap on a text field shows the [on-screen keyboard](#on-screen-keyboard).
+- Dragging scrolls the scrollable element under the finger, one with `overflow: auto` or `scroll`. A quick flick keeps it scrolling
+  for a moment. A drag that starts on a button scrolls instead of clicking it.
+- Elements with `drag: drag` can be dragged with a finger, as with the mouse.
+- `:hover` styles only apply while the finger is down.
+- The document follows the first finger that touches it. Other fingers are ignored until it lifts, so pinching and other gestures
+  with several fingers do nothing.
+- As with the mouse, a touch on a part of the document that does not take pointer input, such as a HUD with
+  `pointer-events: none`, goes to the game.
+
+Scrollbars need a size, which `Base.rcss` gives them. In a document without it, a scrollbar covers the element it scrolls, and
+taps and clicks reach the scrollbar instead of the content. See the [style guide](styles.md#form-controls-and-scrolling).
 
 ## React components
 
@@ -958,7 +971,6 @@ These are known and not yet supported:
 
 - CSS grid, `calc()`, `::before` and `::after`, and the other omissions listed in the [style guide](styles.md#if-you-know-css).
 - Right-to-left languages such as Arabic and Hebrew, and line breaks inside Thai sentences.
-- Touch input.
 - Elements with a shadow are limited to about 4,000 pixels in width and height.
 - React setup and building only work on Windows, and Unreal 5.8 on Windows is the only tested platform. The on-screen keyboard
   has only been tested on Windows, with the platform's keyboard replaced. Consoles, phones and tablets are untested.

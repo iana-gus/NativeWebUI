@@ -6,7 +6,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 
 | Part | Location | Job |
 |---|---|---|
-| `SNativeWebUI` | `Plugins/NativeWebUI/Source/NativeWebUI` | Slate widget: one document, its input and its element API |
+| `SNativeWebUI` | `Plugins/NativeWebUI/Source/NativeWebUI` | Slate widget: one document, its input and its element API. Touch goes to RmlUi's touch input, which clicks on a tap and scrolls on a drag |
 | `UNativeWebUIWidget` | same | UMG and Blueprint wrapper |
 | `UNativeWebUIInputConfig`, `UNativeWebUISettings` | same | Data asset of the Enhanced Input actions for navigation, accept, back and named events, with a mapping context, and the project setting that chooses one. `UNativeWebUIInputSubsystem`, a private local player subsystem, adds the mapping context to each player and makes the actions' keys, as Enhanced Input maps them, the player's Slate navigation config, and updates it when Enhanced Input rebuilds the player's mappings |
 | Input assets | `Plugins/NativeWebUI/Content/Input` | The default input asset `DA_NativeWebUIInput`, its actions `IA_UI*` and its mapping context `IMC_NativeWebUI` |

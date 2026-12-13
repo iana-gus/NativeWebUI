@@ -14,3 +14,11 @@ a { cursor: pointer; }
 table { display: table; box-sizing: border-box; }
 tr { display: table-row; box-sizing: border-box; }
 td, th { display: table-cell; box-sizing: border-box; }
+/* Thin scrollbars for elements with overflow: auto or scroll. Without a size, a scrollbar covers the element it scrolls. */
+scrollbarvertical { width: 8dp; }
+scrollbarhorizontal { height: 8dp; }
+scrollbarcorner { width: 8dp; height: 8dp; }
+scrollbarvertical sliderbar { width: 8dp; min-height: 24dp; border-radius: 4dp; background-color: #80808099; }
+scrollbarhorizontal sliderbar { height: 8dp; min-width: 24dp; border-radius: 4dp; background-color: #80808099; }
+scrollbarvertical sliderbar:hover, scrollbarhorizontal sliderbar:hover,
+scrollbarvertical sliderbar:active, scrollbarhorizontal sliderbar:active { background-color: #808080cc; }

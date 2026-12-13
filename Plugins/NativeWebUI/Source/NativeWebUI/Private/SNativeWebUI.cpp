@@ -317,6 +317,16 @@ public:
 
 	bool IsInteracting() const { return GetContext() && Context->IsMouseInteracting(); }
 
+	/** Where a pointer event is in the document's pixels. */
+	static Rml::Vector2f ToDocument(const FGeometry& Geometry, const FPointerEvent& Event)
+	{
+		const FVector2f Position = FVector2f(Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition())) * Geometry.Scale;
+		return Rml::Vector2f(FMath::FloorToFloat(Position.X), FMath::FloorToFloat(Position.Y));
+	}
+
+	/** The finger the document follows, which is the first one to touch it. RmlUi treats each finger as the left mouse button. */
+	TOptional<uint32> Touch;
+
 #if WITH_EDITOR
 	static inline uint32 LastReload = 0;
 #endif
@@ -690,6 +700,75 @@ FReply SNativeWebUI::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEv
 		return Context.ProcessMouseButtonUp(GetButtonIndex(Event.GetEffectingButton()), GetModifiers(Event));
 	});
 	return bHandled ? FReply::Handled().ReleaseMouseCapture() : FReply::Unhandled();
+}
+
+FReply SNativeWebUI::OnTouchStarted(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (View->Touch)
+	{
+		// Other fingers are ignored while one touches the document.
+		return FReply::Handled();
+	}
+	// As with the mouse, a touch on nothing that the document uses goes to the game.
+	View->MoveMouse(Geometry, Event);
+	if (!View->IsInteracting())
+	{
+		View->Process([](Rml::Context& Context) { return Context.ProcessMouseLeave(); }, false);
+		return FReply::Unhandled();
+	}
+	View->Touch = Event.GetPointerIndex();
+	const Rml::Touch Touch{ Event.GetPointerIndex(), FView::ToDocument(Geometry, Event) };
+	View->Process([&](Rml::Context& Context) { return Context.ProcessTouchStart(Rml::TouchList{ Touch }, GetModifiers(Event)); });
+	if (View->IsTyping())
+	{
+		View->TextInput->ShowVirtualKeyboard(Event.GetUserIndex());
+	}
+	return FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(SharedThis(this), EFocusCause::Mouse);
+}
+
+FReply SNativeWebUI::OnTouchMoved(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (View->Touch != Event.GetPointerIndex())
+	{
+		return View->Touch ? FReply::Handled() : FReply::Unhandled();
+	}
+	// Dragging scrolls the scrollable element under the finger, or drags what has drag set, and leaves a button without clicking it.
+	const Rml::Touch Touch{ Event.GetPointerIndex(), FView::ToDocument(Geometry, Event) };
+	View->Process([&](Rml::Context& Context) { return Context.ProcessTouchMove(Rml::TouchList{ Touch }, GetModifiers(Event)); });
+	return FReply::Handled();
+}
+
+FReply SNativeWebUI::OnTouchEnded(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (View->Touch != Event.GetPointerIndex())
+	{
+		return View->Touch ? FReply::Handled() : FReply::Unhandled();
+	}
+	View->Touch.Reset();
+	// A quick flick keeps scrolling for a moment. Hover ends with the touch, since no pointer remains over the element.
+	const Rml::Touch Touch{ Event.GetPointerIndex(), FView::ToDocument(Geometry, Event) };
+	View->Process([&](Rml::Context& Context) {
+		const bool bResult = Context.ProcessTouchEnd(Rml::TouchList{ Touch }, GetModifiers(Event));
+		Context.ProcessMouseLeave();
+		return bResult;
+	});
+	return FReply::Handled().ReleaseMouseCapture();
+}
+
+void SNativeWebUI::OnMouseCaptureLost(const FCaptureLostEvent& Event)
+{
+	SLeafWidget::OnMouseCaptureLost(Event);
+	if (View->Touch && *View->Touch == static_cast<uint32>(Event.PointerIndex))
+	{
+		// Another widget took the finger, so the touch ends without a click.
+		const Rml::Touch Touch{ *View->Touch, Rml::Vector2f(0.f) };
+		View->Touch.Reset();
+		View->Process([&](Rml::Context& Context) {
+			// Leaving first keeps the release from clicking what the finger was on.
+			Context.ProcessMouseLeave();
+			return Context.ProcessTouchCancel(Rml::TouchList{ Touch });
+		});
+	}
 }
 
 FReply SNativeWebUI::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)

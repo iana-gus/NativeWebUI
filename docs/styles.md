@@ -205,10 +205,13 @@ Form controls are invisible until you style them. They consist of smaller elemen
 | `<progress value="0.5"/>` | `fill` |
 | Anything with `overflow: auto` | `scrollbarvertical` and `scrollbarhorizontal`, which contain `slidertrack` and `sliderbar` |
 
+`Base.rcss` gives scrollbars a width of 8dp and a grey, rounded bar. Style them yourself to change that. A document without
+`Base.rcss` must give scrollbars a size, or a scrollbar covers the element it scrolls and receives its clicks.
+
 ```css
 .list { height: 120dp; overflow: auto; }
-scrollbarvertical { width: 8dp; }
-scrollbarvertical sliderbar { width: 8dp; border-radius: 4dp; background-color: #ffffff60; }
+scrollbarvertical { width: 6dp; }
+scrollbarvertical sliderbar { width: 6dp; border-radius: 3dp; background-color: #ffffff60; }
 
 progress { display: block; width: 200dp; height: 8dp; border-radius: 4dp; background-color: #ffffff26; }
 progress fill { border-radius: 4dp; background-color: #46c08a; }
