@@ -72,6 +72,8 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
   confined to the widget's texture, cover the UI, and could not be clicked in a HUD that ignores the mouse. The Slate window works
   for widgets of any size, in the editor and in Development games. Its highlight is drawn by Slate over the widget, so the
   document is not recorded again. Picking ignores `pointer-events` and finds the innermost visible element itself.
+- **Packaged games are tested.** `Build/TestPackaged.bat` packages a Shipping game and runs every test in a packaged Development
+  game, reading files from `.pak` and IoStore containers. The Shipping game cannot run tests, so it is only built and cooked.
 - **Scripts are built ahead of time.** Node.js is only a development tool. The built files are committed, so the project runs
   without it.
 

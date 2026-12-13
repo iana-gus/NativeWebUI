@@ -776,7 +776,10 @@ The plugin's own `Base.rcss` and the built-in fonts are included automatically. 
 compiles the plugin into the game; the plugin must be turned on in **Edit > Plugins** for that to happen.
 
 Packaged games read files through Unreal's file system, so they work from `.pak` and IoStore containers. Live reload is not
-available in them.
+available in them, and neither is the [inspector](#inspecting-a-widget) in Shipping games.
+
+The folder you add is packaged whole, including React sources such as `.tsx` files. To leave them out, keep sources outside the
+packaged folder, or exclude them in your packaging settings.
 
 ## Performance
 

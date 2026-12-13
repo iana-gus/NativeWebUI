@@ -21,9 +21,11 @@
 #include "Internationalization/PolyglotTextData.h"
 #include "Internationalization/TextLocalizationManager.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIBinding.h"
 #include "NativeWebUIInputConfig.h"
+#include "NativeWebUIInputSubsystem.h"
 #include "NativeWebUIInspector.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
@@ -235,8 +237,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIInputConfigTest, "NativeWebUI.Input
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
 bool FNativeWebUIInputConfigTest::RunTest(const FString&)
 {
-	const UNativeWebUIInputConfig* Default = LoadObject<UNativeWebUIInputConfig>(nullptr, TEXT("/NativeWebUI/Input/DA_NativeWebUIInput.DA_NativeWebUIInput"));
-	if (TestNotNull(TEXT("The plugin's input asset"), Default))
+	// A packaged game only contains the plugin's asset if the project uses it.
+	const TCHAR* DefaultPath = TEXT("/NativeWebUI/Input/DA_NativeWebUIInput.DA_NativeWebUIInput");
+	const bool bHasDefault = !FPlatformProperties::RequiresCookedData() || FPackageName::DoesPackageExist(DefaultPath);
+	const UNativeWebUIInputConfig* Default = bHasDefault ? LoadObject<UNativeWebUIInputConfig>(nullptr, DefaultPath) : nullptr;
+	if (bHasDefault && TestNotNull(TEXT("The plugin's input asset"), Default))
 	{
 		const TSharedRef<FNavigationConfig> Navigation = Default->MakeNavigationConfig();
 		TestEqual(TEXT("Enter accepts"), Navigation->KeyActionRules.FindRef(EKeys::Enter), EUINavigationAction::Accept);
@@ -291,6 +296,17 @@ bool FNativeWebUIInputConfigTest::RunTest(const FString&)
 	const FGeometry Geometry = MakePageGeometry();
 	Widget->Tick(Geometry, 0, 0);
 
+	// The widget's own asset applies while it has focus. In a game, the player's asset applies otherwise.
+	const TSharedPtr<FSlateUser> User = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetUser(0) : nullptr;
+	const TSharedPtr<FNavigationConfig> Before = User ? User->GetUserNavigationConfig() : nullptr;
+	Widget->OnFocusReceived(Geometry, FFocusEvent(EFocusCause::SetDirectly, 0));
+	if (User)
+	{
+		const TSharedPtr<FNavigationConfig> WhileFocused = User->GetUserNavigationConfig();
+		TestTrue(TEXT("Slate navigates with the asset's keys while the widget has focus"),
+			WhileFocused && WhileFocused->KeyEventRules.FindRef(EKeys::W) == EUINavigation::Up);
+	}
+
 	const auto Press = [&](const FKey& Key, TCHAR Character = 0) {
 		return Widget->OnKeyDown(Geometry, FKeyEvent(Key, FModifierKeysState(), 0, false, Character, 0)).IsEventHandled();
 	};
@@ -315,15 +331,15 @@ bool FNativeWebUIInputConfigTest::RunTest(const FString&)
 	Widget->Tick(Geometry, 0, 0);
 	TestEqual(TEXT("Typing does not go back"), FString::Join(Events, TEXT(",")), FString());
 
-	if (const TSharedPtr<FSlateUser> User = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetUser(0) : nullptr)
+	const UNativeWebUIInputSubsystem* Subsystem = UNativeWebUIInputSubsystem::Find(0);
+	Widget->OnFocusLost(FFocusEvent(EFocusCause::SetDirectly, 0));
+	if (Subsystem)
 	{
-		const TSharedPtr<FNavigationConfig> Before = User->GetUserNavigationConfig();
-		Widget->OnFocusReceived(Geometry, FFocusEvent(EFocusCause::SetDirectly, 0));
-		const TSharedPtr<FNavigationConfig> WhileFocused = User->GetUserNavigationConfig();
-		TestTrue(TEXT("Slate navigates with the asset's keys while the widget has focus"),
-			WhileFocused && WhileFocused->KeyEventRules.FindRef(EKeys::W) == EUINavigation::Up);
-		Widget->OnFocusLost(FFocusEvent(EFocusCause::SetDirectly, 0));
-		TestTrue(TEXT("The previous config returns with focus"), User->GetUserNavigationConfig() == Before);
+		TestTrue(TEXT("The player's asset returns when the widget loses focus"), Subsystem->GetConfig() != Config);
+	}
+	else if (User)
+	{
+		TestTrue(TEXT("The previous config returns when the widget loses focus"), User->GetUserNavigationConfig() == Before);
 	}
 	return true;
 }
