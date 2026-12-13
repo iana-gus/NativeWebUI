@@ -11,8 +11,8 @@ approach first saves work on both sides. [docs/architecture.md](docs/architectur
 - Unreal Engine 5.8. The launcher version is enough.
 - Visual Studio with the C++ tools for games ("Game development with C++").
 - [Node.js](https://nodejs.org), only to change the React package or the demo's components.
-- Windows. The plugin itself is written for every platform Unreal supports, but the React build scripts and the tests have only
-  been run on Windows so far.
+- Windows. The plugin itself and the React build script (`Plugins/NativeWebUI/React/Build.mjs`) are written for every platform
+  Unreal supports, but they and the tests have only been run on Windows so far.
 
 Open `NativeWebUI.uproject` once in the editor to compile the modules and set up the demo.
 

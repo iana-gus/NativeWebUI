@@ -496,7 +496,15 @@ Choose **Set Up**: npm downloads React, TypeScript and esbuild into the project 
 `package.json`, `package-lock.json`, `tsconfig.json` and `node_modules` to the project folder. Commit the first three, but keep
 `node_modules` out of version control. Anyone who clones the project gets the same offer.
 
-Setup and building only work on Windows. To build by hand, run `Plugins\NativeWebUI\React\Build.bat .` in the project folder.
+To build by hand, run `node Plugins/NativeWebUI/React/Build.mjs .` in the project folder, or add `setup` to set up React too.
+On Windows, `Plugins\NativeWebUI\React\Build.bat .` does the same and also finds Node.js when it was installed after the
+terminal was opened.
+
+The build is a Node.js script, so it is meant to work on Windows, macOS and Linux, but it has only been tested on Windows. The
+editor and the compile look for Node.js in the `PATH` and where its installers put it: `Program Files\nodejs` on Windows,
+`/opt/homebrew/bin` and `/usr/local/bin` on macOS, and `/usr/local/bin` and `/usr/bin` on Linux. Node.js installed by a version
+manager such as nvm is only found when the editor is started from a terminal where it is in the `PATH`. Without Node.js, the
+compile prints a warning and uses the last built scripts.
 
 ### A first component
 

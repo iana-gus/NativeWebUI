@@ -104,7 +104,8 @@ React components appear inside an element of a markup file. To change or add som
 
 Compiling the project also builds the components. The setup adds `package.json`, `package-lock.json`, `tsconfig.json` and
 `node_modules` to the project folder. Keep `node_modules` out of version control. To build the components yourself, run
-`Plugins\NativeWebUI\React\Build.bat .` in the project folder. Setup and building only work on Windows for now.
+`node Plugins/NativeWebUI/React/Build.mjs .` in the project folder. This works on Windows, macOS and Linux; only Windows has
+been tested.
 
 To exchange data with the game, import `useValue` and `sendEvent` from `native-web-ui`:
 

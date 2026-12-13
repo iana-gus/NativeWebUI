@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+//
+// Builds the React components of a project: node Build.mjs <project folder> [setup]
+// Runs before each compile (see NativeWebUI.uplugin) and when a component is saved, on Windows, macOS and Linux.
+// "setup" first installs the tools with npm.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const project = resolve(process.argv[2] ?? ".");
+const setUp = process.argv[3] === "setup";
+const reactFolder = dirname(fileURLToPath(import.meta.url));
+
+/** Runs npm with Node's own copy when it can be found, as npm on Windows is a batch file that needs a shell. */
+function runNpm(args) {
+	const node = process.execPath;
+	const scripts = [
+		process.env.npm_execpath,
+		join(dirname(node), "node_modules", "npm", "bin", "npm-cli.js"),
+		join(dirname(node), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+	];
+	const script = scripts.find(path => path && path.endsWith(".js") && existsSync(path));
+	const result = script
+		? spawnSync(node, [script, ...args], { cwd: project, encoding: "utf8" })
+		: spawnSync("npm", args, { cwd: project, encoding: "utf8", shell: true });
+	if (result.status !== 0) {
+		process.stdout.write(result.stdout ?? "");
+		process.stdout.write(result.stderr ?? "");
+		process.stdout.write(result.error ? `${result.error.message}\n` : "");
+	}
+	return result.status === 0;
+}
+
+function findComponents(folder) {
+	if (!existsSync(folder)) {
+		return [];
+	}
+	return readdirSync(folder, { withFileTypes: true, recursive: true })
+		.filter(entry => entry.isFile() && entry.name.endsWith(".tsx"))
+		.map(entry => join(entry.parentPath, entry.name));
+}
+
+if (setUp) {
+	// Without a package.json, npm would install into a parent folder that has one.
+	if (!existsSync(join(project, "package.json"))) {
+		writeFileSync(join(project, "package.json"), '{ "private": true }\n');
+	}
+	if (!existsSync(join(project, "tsconfig.json"))) {
+		writeFileSync(join(project, "tsconfig.json"), '{ "extends": "native-web-ui/tsconfig.json", "include": ["Content"] }\n');
+	}
+	// A relative path keeps package.json the same on every computer. Another drive has none.
+	const path = relative(project, reactFolder);
+	const from = isAbsolute(path) ? reactFolder : `./${path.split(sep).join("/")}`;
+	if (!runNpm(["install", "--save-dev", "--loglevel=error", from])) {
+		process.exit(1);
+	}
+}
+
+const content = join(project, "Content");
+const components = findComponents(content);
+if (!existsSync(join(project, "node_modules", "native-web-ui")) || components.length === 0) {
+	process.exit(0);
+}
+
+// Mistakes in components are shown as warnings, so that they do not stop the C++ build.
+const report = text => {
+	for (const line of text.split(/\r?\n/)) {
+		if (line.trim()) {
+			console.log(line.replace("error TS", "warning TS"));
+		}
+	}
+};
+
+// The tools are dependencies of native-web-ui, so npm may have installed them next to it rather than in the project.
+const requireTool = createRequire(join(project, "node_modules", "native-web-ui", "package.json"));
+const typeScript = join(dirname(requireTool.resolve("typescript/package.json")), "bin", "tsc");
+const check = spawnSync(process.execPath, [typeScript], { cwd: project, encoding: "utf8" });
+report(`${check.stdout ?? ""}${check.stderr ?? ""}`);
+if (check.status !== 0) {
+	process.exit(0);
+}
+
+const esbuild = requireTool("esbuild");
+try {
+	const result = await esbuild.build({
+		entryPoints: components,
+		bundle: true,
+		minify: true,
+		target: "es2023",
+		outdir: content,
+		outbase: content,
+		absWorkingDir: project,
+		logLevel: "silent",
+	});
+	report(esbuild.formatMessagesSync(result.warnings, { kind: "warning", color: false }).join(""));
+} catch (failure) {
+	if (failure.errors) {
+		report(esbuild.formatMessagesSync(failure.errors, { kind: "error", color: false }).join(""));
+		report(esbuild.formatMessagesSync(failure.warnings ?? [], { kind: "warning", color: false }).join(""));
+	} else {
+		report(String(failure));
+	}
+}
+process.exit(0);

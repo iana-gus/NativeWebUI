@@ -101,15 +101,53 @@ bool FNativeWebUILiveReload::Tick(float)
 	return true;
 }
 
+/** Finds Node.js in the PATH, or where its installers put it. An editor opened from the Dock on macOS has a short PATH. */
+static FString FindNode()
+{
+#if PLATFORM_WINDOWS
+	const FString Name = TEXT("node.exe");
+	TArray<FString> Folders = { FPlatformMisc::GetEnvironmentVariable(TEXT("ProgramFiles")) / TEXT("nodejs") };
+#else
+	const FString Name = TEXT("node");
+	TArray<FString> Folders = { TEXT("/opt/homebrew/bin"), TEXT("/usr/local/bin"), TEXT("/usr/bin") };
+#endif
+	TArray<FString> Path;
+	FPlatformMisc::GetEnvironmentVariable(TEXT("PATH")).ParseIntoArray(Path, FPlatformMisc::GetPathVarDelimiter());
+	Folders.Insert(Path, 0);
+	for (const FString& Folder : Folders)
+	{
+		const FString Node = Folder.TrimQuotes() / Name;
+		if (!Folder.IsEmpty() && FPaths::FileExists(Node))
+		{
+			return Node;
+		}
+	}
+	return FString();
+}
+
 void FNativeWebUILiveReload::StartBuild(bool bSetUp)
 {
+	const FString Node = FindNode();
+	if (Node.IsEmpty())
+	{
+		UE_LOG(LogNativeWebUIEditor, Warning, TEXT("Node.js was not found, so React components were not built."));
+		if (bSetUp)
+		{
+			FinishSetup(false);
+		}
+		return;
+	}
 	// The built scripts are reported as changes of their own.
-	const FString Script = IPluginManager::Get().FindPlugin(TEXT("NativeWebUI"))->GetBaseDir() / TEXT("React/Build.bat");
-	Build = MakeUnique<FMonitoredProcess>(TEXT("cmd.exe"), FString::Printf(TEXT("/c \"\"%s\" \"%s\" %s\""),
+	const FString Script = IPluginManager::Get().FindPlugin(TEXT("NativeWebUI"))->GetBaseDir() / TEXT("React/Build.mjs");
+	Build = MakeUnique<FMonitoredProcess>(Node, FString::Printf(TEXT("\"%s\" \"%s\" %s"),
 		*FPaths::ConvertRelativePathToFull(Script), *FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()), bSetUp ? TEXT("setup") : TEXT("")), true);
 	if (!Build->Launch())
 	{
 		Build.Reset();
+		if (bSetUp)
+		{
+			FinishSetup(false);
+		}
 	}
 }
 

@@ -40,6 +40,14 @@
 	"PreBuildSteps": {
 		"Win64": [
 			"call \"$(PluginDir)/React/Build.bat\" \"$(ProjectDir)\""
+		],
+		"Mac": [
+			"export PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"",
+			"if command -v node >/dev/null; then node \"$(PluginDir)/React/Build.mjs\" \"$(ProjectDir)\"; elif [ -d \"$(ProjectDir)/node_modules/native-web-ui\" ]; then echo \"warning: Node.js was not found, so React components were not built.\"; fi"
+		],
+		"Linux": [
+			"export PATH=\"$PATH:/usr/local/bin\"",
+			"if command -v node >/dev/null; then node \"$(PluginDir)/React/Build.mjs\" \"$(ProjectDir)\"; elif [ -d \"$(ProjectDir)/node_modules/native-web-ui\" ]; then echo \"warning: Node.js was not found, so React components were not built.\"; fi"
 		]
 	},
 	"Plugins": [

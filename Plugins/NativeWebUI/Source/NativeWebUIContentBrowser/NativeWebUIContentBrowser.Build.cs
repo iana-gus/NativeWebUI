@@ -19,7 +19,7 @@ public class NativeWebUIContentBrowser : ModuleRules
 			"DirectoryWatcher", "Engine", "ImageCore", "Json", "NativeWebUI", "Projects", "Slate", "SlateCore", "ToolMenus", "UMG", "UMGEditor", "UnrealEd"
 		});
 
-		// Unreal repeats the messages of React/Build.bat on later builds until one of these files changes.
+		// Unreal repeats the messages of React/Build.mjs on later builds until one of these files changes.
 		string Content = Target.ProjectFile == null ? null : Path.Combine(Target.ProjectFile.Directory.FullName, "Content");
 		if (Directory.Exists(Content))
 		{
