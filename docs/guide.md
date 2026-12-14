@@ -1,6 +1,7 @@
 # Native Web UI guide
 
-This guide covers everything the plugin can do, from showing a first screen to translating it and shipping it in a game. For
+This guide covers everything the plugin can do, from showing a first screen to translating it and shipping it in a game. New to
+the plugin? Start with [Getting started](getting-started.md), which explains how it works and which approach to choose. For
 the properties that stylesheets support, see the [style guide](styles.md). For how the plugin works inside, see the
 [architecture notes](architecture.md).
 
@@ -528,12 +529,12 @@ Choose **Set Up**: npm downloads Preact, TypeScript and esbuild into the project
 `node_modules` out of version control. Anyone who clones the project gets the same offer.
 
 To build by hand, run `node Plugins/NativeWebUI/React/Build.mjs .` in the project folder, or add `setup` to set up React too.
+On Windows, `Plugins\NativeWebUI\React\Build.bat .` does the same and also finds Node.js when it was installed after the
+terminal was opened.
 
 Version 0.2 and earlier rendered components with React itself. A project set up then has React's packages instead of Preact's,
 and the build warns until it is set up again: run `node Plugins/NativeWebUI/React/Build.mjs . setup` in the project folder.
 Components need no changes.
-On Windows, `Plugins\NativeWebUI\React\Build.bat .` does the same and also finds Node.js when it was installed after the
-terminal was opened.
 
 The build is a Node.js script, so it is meant to work on Windows, macOS and Linux, but it has only been tested on Windows. The
 editor and the compile look for Node.js in the `PATH` and where its installers put it: `Program Files\nodejs` on Windows,
