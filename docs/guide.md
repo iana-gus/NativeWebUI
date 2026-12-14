@@ -1,7 +1,7 @@
 # Native Web UI guide
 
 This guide covers everything the plugin can do, from showing a first screen to translating it and shipping it in a game. New to
-the plugin? Start with [Getting started](getting-started.md), which explains how it works and which approach to choose. For
+the plugin? Start with [Getting started](getting-started/README.md), which explains how it works and which approach to choose. For
 the properties that stylesheets support, see the [style guide](styles.md). For how the plugin works inside, see the
 [architecture notes](architecture.md).
 

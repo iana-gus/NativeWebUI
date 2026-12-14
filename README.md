@@ -11,10 +11,11 @@ any release may change the API; [compatibility](docs/compatibility.md) says what
 
 ![The demo's pause menu, which the keyboard, gamepad, mouse and touch can use](docs/images/pause-menu.png)
 
-This page gets you started. [Getting started](docs/getting-started.md) is a longer introduction: how the system works, how to lay
-out a project, the ways to build a screen and move data, and what performs best. The [guide](docs/guide.md) covers everything the
-plugin can do, the [style guide](docs/styles.md) lists the stylesheet properties that work, [input](docs/input.md) explains how
-menus receive the mouse, keyboard and gamepad, and [performance](docs/performance.md) shows what screens cost.
+This page gets you started. [Getting started](docs/getting-started/README.md) is a longer introduction in twelve chapters: how the
+system works, how to lay out a project, the ways to build a screen and move data, and what performs best. The
+[guide](docs/guide.md) covers everything the plugin can do, the [style guide](docs/styles.md) lists the stylesheet properties
+that work, [input](docs/input.md) explains how menus receive the mouse, keyboard and gamepad, and
+[performance](docs/performance.md) shows what screens cost.
 
 ## Try the demo
 
