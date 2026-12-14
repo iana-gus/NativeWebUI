@@ -810,47 +810,10 @@ packaged folder, or exclude them in your packaging settings.
 
 ## Performance
 
-- **A screen that does not change costs almost nothing.** The widget only records what the document draws after something that
-  may change it: a value, input, a script, an element changed from Blueprint, a new size, or an animation. Otherwise Slate shows
-  the finished texture again. For the demo's HUD, painting then takes about 1 to 5 microseconds on the game thread of a desktop PC,
-  and recording 15 to 40 microseconds in the frames that need it. Moving the mouse only counts when it moves onto another element.
-- **Anything that moves is drawn every frame**: animations, transitions, a value that changes every frame, or a blinking text
-  cursor. Avoid endless animations on screens that are always visible.
-- **Each widget has a texture as large as itself.** A full-screen widget at 4K holds about 33 MB.
-- **Blur, shadows and filters** add GPU passes for the area they cover. A large blur, such as `backdrop-filter: blur(20dp)` over
-  the whole screen, costs most.
-- **Each document with React** takes about 8 ms and 1.4 MB to start on a desktop PC. Plain markup needs no JavaScript engine at
-  all. Keep long-lived screens loaded rather than creating them again.
-- **Scripts run on the game thread.** Heavy work in a script delays the frame. One that runs longer than the script time limit, 1
-  second by default, is stopped; see [How scripts run](#how-scripts-run).
-- **React renders in an interpreter**, as QuickJS has no JIT. In the demo's HUD, changing two values every frame costs the widget
-  about 0.47 ms of the game thread per frame, most of it React rendering the components that show them. The same HUD written in
-  markup with `{{value}}` and `data-style-width` costs about 0.11 ms, since it runs no script. Set values only when they change, keep
-  the components that read often-changing values small, and show values that change every frame, such as a timer or ammo, with
-  markup.
-
-### Measuring
-
-Record a trace with [Unreal Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine):
-start the game with `-trace=cpu,frame`, or run `Trace.Start` in its console, then open the `.utrace` file in Unreal Insights. In
-**Timing Insights**, type `NativeWebUI` in the **Timers** filter. The plugin's work appears under these names:
-
-| Timer | Thread | What it measures |
-|---|---|---|
-| `NativeWebUI.LoadDocument` | Game | Loading markup and stylesheets, and running its scripts for the first time |
-| `NativeWebUI.Tick` | Game | All of one widget's work in Slate's tick, including the three below |
-| `NativeWebUI.OnUIEvent` | Game | Your **On UI Event** handler |
-| `NativeWebUI.DataBinding` | Game | Applying values set with **Set UI Value** to the document |
-| `NativeWebUI.Update` | Game | Styles, layout, and the document's scripts and timers |
-| `NativeWebUI.Script.Update`, `NativeWebUI.Script.Call`, `NativeWebUI.Script.Run` | Game | JavaScript: timers and value changes, event handlers, and running a script file |
-| `NativeWebUI.Native.setStyle`, `NativeWebUI.Native.setText` and the like | Game | A script's calls into the document. A script timer's own time, without these, is JavaScript running in QuickJS |
-| `NativeWebUI.Paint` | Game | Painting the widget, including `NativeWebUI.Record` |
-| `NativeWebUI.Record` | Game | Recording what the document draws, which only runs after something may have changed it |
-| `NativeWebUI.RenderThread` | Render | Preparing the GPU work, which only runs when the drawing changed |
-
-For the GPU, run `ProfileGPU` in the console in a frame where the document changes, and look for the passes named `NativeWebUI`.
-A [RenderDoc](https://renderdoc.org) capture shows each draw: start the game with `-AttachRenderDoc` and run
-`renderdoc.CaptureFrame`. The capture only contains the document's drawing if the document changed in that frame.
+A screen that does not change costs almost nothing, and one that changes every frame costs a fraction of a millisecond in markup.
+React costs more, because each component that reads a changed value renders again in an interpreter: show values that change
+every frame, such as a timer or ammo, with markup. [Performance](performance.md) explains what costs what, has the built-in
+benchmark's results, and shows how to measure your own screens with Unreal Insights.
 
 ## Inspecting a widget
 

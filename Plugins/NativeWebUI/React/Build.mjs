@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //
-// Builds the React components of a project: node Build.mjs <project folder> [setup]
+// Builds the React components of a project: node Build.mjs <project folder> [setup | benchmark]
 // Runs before each compile (see NativeWebUI.uplugin) and when a component is saved, on Windows, macOS and Linux.
-// "setup" first installs the tools with npm.
+// "setup" first installs the tools with npm. "benchmark" builds the plugin's own benchmark scene instead, with the project's tools;
+// see docs/performance.md.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const project = resolve(process.argv[2] ?? ".");
 const setUp = process.argv[3] === "setup";
+const benchmark = process.argv[3] === "benchmark";
 const reactFolder = dirname(fileURLToPath(import.meta.url));
 
 /** Runs npm with Node's own copy when it can be found, as npm on Windows is a batch file that needs a shell. */
@@ -59,7 +61,7 @@ if (setUp) {
 	}
 }
 
-const content = join(project, "Content");
+const content = benchmark ? join(reactFolder, "..", "Content", "Benchmark") : join(project, "Content");
 const components = findComponents(content);
 if (!existsSync(join(project, "node_modules", "native-web-ui")) || components.length === 0) {
 	process.exit(0);
@@ -77,7 +79,8 @@ const report = text => {
 // The tools are dependencies of native-web-ui, so npm may have installed them next to it rather than in the project.
 const requireTool = createRequire(join(project, "node_modules", "native-web-ui", "package.json"));
 const typeScript = join(dirname(requireTool.resolve("typescript/package.json")), "bin", "tsc");
-const check = spawnSync(process.execPath, [typeScript], { cwd: project, encoding: "utf8" });
+const check = spawnSync(process.execPath, benchmark ? [typeScript, "-p", join(reactFolder, "tsconfig.benchmark.json")] : [typeScript],
+	{ cwd: project, encoding: "utf8" });
 report(`${check.stdout ?? ""}${check.stderr ?? ""}`);
 if (check.status !== 0) {
 	process.exit(0);

@@ -11,8 +11,8 @@ any release may change the API; [compatibility](docs/compatibility.md) says what
 ![The demo's pause menu, which the keyboard, gamepad, mouse and touch can use](docs/images/pause-menu.png)
 
 This page gets you started. The [guide](docs/guide.md) covers everything the plugin can do, the
-[style guide](docs/styles.md) lists the stylesheet properties that work, and [input](docs/input.md) explains how menus receive
-the mouse, keyboard and gamepad.
+[style guide](docs/styles.md) lists the stylesheet properties that work, [input](docs/input.md) explains how menus receive
+the mouse, keyboard and gamepad, and [performance](docs/performance.md) shows what screens cost.
 
 ## Try the demo
 

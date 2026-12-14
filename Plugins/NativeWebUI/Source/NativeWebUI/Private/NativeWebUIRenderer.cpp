@@ -10,15 +10,19 @@
 #include "ImageUtils.h"
 #include "Layout/Geometry.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "NativeWebUIMesh.h"
 #include "NativeWebUIRuntime.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "ProfilingDebugging/ScopedTimers.h"
 #include "RenderGraphBuilder.h"
 #include "Rendering/DrawElements.h"
 #include "RenderingThread.h"
 #include "Styling/SlateBrush.h"
 #include "TextureResource.h"
 #include "UObject/StrongObjectPtr.h"
+
+#include <atomic>
 
 namespace
 {
@@ -74,6 +78,11 @@ struct FNativeWebUIRenderer::FTarget
 
 namespace
 {
+	double GPaintSeconds = 0.0;
+	double GRecordSeconds = 0.0;
+	std::atomic<uint64> GRenderThreadCycles = 0;
+	std::atomic<uint64> GNumRenderThreadDraws = 0;
+
 	TAutoConsoleVariable<bool> CVarRecordEveryFrame(TEXT("NativeWebUI.RecordEveryFrame"), false,
 		TEXT("Records every document every frame, even when nothing in it changed. To check whether a screen that does not update is caused by skipping."));
 }
@@ -85,6 +94,7 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	const FLinearColor& Tint, ESlateDrawEffect DrawEffects, bool bMayHaveChanged)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Paint");
+	FScopedDurationTimer PaintTimer(GPaintSeconds);
 	const FIntPoint Size(Context.GetDimensions().x, Context.GetDimensions().y);
 	TUniquePtr<FTarget>& Target = Targets.FindOrAdd(&Context);
 	if (!Target)
@@ -101,6 +111,7 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	{
 		// RmlUi's draw calls, recorded for the render thread.
 		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Record");
+		FScopedDurationTimer RecordTimer(GRecordSeconds);
 		++NumRecordings;
 		PaintedContext = &Context;
 		Context.Render();
@@ -123,6 +134,12 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 				// A new texture is cleared when the scene next renders, which would erase this drawing. Nothing draws it again
 				// until the document changes, so clear it now instead.
 				TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.RenderThread");
+				const uint64 StartCycles = FPlatformTime::Cycles64();
+				ON_SCOPE_EXIT
+				{
+					GRenderThreadCycles += FPlatformTime::Cycles64() - StartCycles;
+					++GNumRenderThreadDraws;
+				};
 				Resource->FlushDeferredResourceUpdate(RHICmdList);
 				FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("NativeWebUI"));
 				FNativeWebUICanvas Canvas(GraphBuilder, Size, Vertices, Indices);
@@ -154,6 +171,17 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	FSlateDrawElement::MakeCustomVerts(
 		OutElements, LayerId + 1, Target->Brush.GetRenderingResource(), Corners, { 0, 1, 2, 0, 2, 3 }, nullptr, 0, 0, DrawEffects);
 	return LayerId + 1;
+}
+
+FNativeWebUIRenderStats FNativeWebUIRenderer::GetStats() const
+{
+	FNativeWebUIRenderStats Stats;
+	Stats.PaintSeconds = GPaintSeconds;
+	Stats.RecordSeconds = GRecordSeconds;
+	Stats.NumRecordings = NumRecordings;
+	Stats.RenderThreadSeconds = FPlatformTime::ToSeconds64(GRenderThreadCycles);
+	Stats.NumRenderThreadDraws = GNumRenderThreadDraws;
+	return Stats;
 }
 
 void FNativeWebUIRenderer::Release(const Rml::Context& Context)

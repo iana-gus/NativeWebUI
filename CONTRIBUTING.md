@@ -67,6 +67,8 @@ Maintainers run the packaged test before each release.
   shader that hangs the GPU can also crash other programs that use it, such as an open editor.
 - **Tests.** Add or change a test for each change in behaviour, and run all tests before sending it. A pull request whose tests
   fail is not merged.
+- **Speed.** For a change that may affect speed, run `NativeWebUI.Benchmark` before and after it and compare the results, as
+  [performance](docs/performance.md#benchmark) describes.
 - **Documentation.** Update the docs in the same change: the [guide](docs/guide.md) for what users do, the
   [style guide](docs/styles.md) for stylesheet properties, [input](docs/input.md) for keys and menus, and
   [architecture](docs/architecture.md) for how the plugin works inside and the decisions behind it. Write plainly, with short

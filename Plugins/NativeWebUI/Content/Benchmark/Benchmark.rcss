@@ -1,0 +1,27 @@
+/* Styles for the scenes of NativeWebUI.Benchmark. See docs/performance.md. */
+body { width: 100%; height: 100%; font-family: Roboto; font-size: 14dp; color: #e8e8e8; background-color: #10141c; }
+body, div { display: block; }
+
+/* static */
+.panel { display: inline-block; width: 180dp; margin: 6dp; padding: 8dp; border-radius: 6dp; background-color: #1c2230e0;
+	border: 1dp #ffb54780; }
+.item { height: 18dp; }
+.item .name { display: inline-block; width: 120dp; }
+.item .count { color: #ffb547; }
+
+/* markup-2, markup-50, react-2, react-50 */
+.row { height: 18dp; }
+.label { display: inline-block; width: 120dp; }
+.number { display: inline-block; width: 60dp; color: #ffb547; }
+.bar { display: inline-block; height: 8dp; background-color: #ffb547; }
+
+/* list */
+#list { height: 100%; overflow: auto; }
+
+/* effects */
+.card { display: inline-block; width: 200dp; height: 120dp; margin: 16dp; border-radius: 10dp; box-shadow: #000a 0 6dp 18dp;
+	decorator: linear-gradient(160deg, #2e3a52, #141922); }
+#mover { position: absolute; top: 40%; width: 300dp; height: 200dp; border-radius: 100dp;
+	decorator: radial-gradient(circle, #ffb547, #ffb54700); }
+#glass { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; border-radius: 16dp; background-color: #ffffff18;
+	backdrop-filter: blur(12dp); }

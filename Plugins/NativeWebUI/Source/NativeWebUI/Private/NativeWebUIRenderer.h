@@ -10,6 +10,18 @@
 class FSlateWindowElementList;
 struct FGeometry;
 
+/** Running totals since the program started, for NativeWebUI.Benchmark. */
+struct FNativeWebUIRenderStats
+{
+	/** Game thread time in Paint, including recording. */
+	double PaintSeconds = 0.0;
+	double RecordSeconds = 0.0;
+	uint64 NumRecordings = 0;
+	/** Render thread time preparing the GPU work for recordings that changed the drawing. */
+	double RenderThreadSeconds = 0.0;
+	uint64 NumRenderThreadDraws = 0;
+};
+
 /**
  * Draws RmlUi contexts. Records what RmlUi draws, draws it on the render thread with FNativeWebUICanvas, and gives Slate the result
  * as a texture. A recording that matches the last one is not drawn again.
@@ -30,6 +42,8 @@ public:
 	void Release(const Rml::Context& Context);
 	/** How many times Paint has recorded a context, for tests. */
 	uint64 GetNumRecordings() const { return NumRecordings; }
+	/** Game thread only. The render thread's totals include only work that has finished. */
+	FNativeWebUIRenderStats GetStats() const;
 
 	virtual Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> Vertices, Rml::Span<const int> Indices) override;
 	virtual void RenderGeometry(Rml::CompiledGeometryHandle Handle, Rml::Vector2f Translation, Rml::TextureHandle TextureHandle) override;

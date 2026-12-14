@@ -23,6 +23,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "NativeWebUIBenchmark.h"
 #include "NativeWebUIBinding.h"
 #include "NativeWebUIInputConfig.h"
 #include "NativeWebUISettings.h"
@@ -1011,6 +1012,38 @@ namespace
 		TArray<FColor> Pixels;
 		FIntVector Size;
 	};
+}
+
+/**
+ * Every benchmark scene loads and shows its values, a document that does not change is not recorded again, and no scene is very slow.
+ * The limit only catches large regressions; docs/performance.md describes how to measure.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIBenchmarkTest, "NativeWebUI.Benchmark",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIBenchmarkTest::RunTest(const FString&)
+{
+	constexpr int32 NumFrames = 20;
+	for (const FString& Scene : NativeWebUIBenchmark::GetScenes())
+	{
+		const TOptional<FNativeWebUIBenchmarkResult> Result = NativeWebUIBenchmark::Run(Scene, NumFrames, 5, FIntPoint(1280, 720));
+		if (!TestTrue(FString::Printf(TEXT("%s runs"), *Scene), Result.IsSet()))
+		{
+			continue;
+		}
+		AddInfo(FString::Printf(TEXT("%s: %.3f ms per frame on the game thread, %.3f ms on the render thread, %.1f ms to start"), *Scene,
+			Result->GameMedian, Result->RenderThreadMean, Result->StartTime));
+		TestTrue(FString::Printf(TEXT("%s shows its values"), *Scene), Result->bWorks);
+		TestTrue(FString::Printf(TEXT("%s takes less than 50 ms per frame (%.3f ms)"), *Scene, Result->GameMedian), Result->GameMedian < 50.0);
+		if (Scene == TEXT("static") || Scene == TEXT("list"))
+		{
+			TestEqual(FString::Printf(TEXT("%s is not recorded again"), *Scene), Result->NumRecordings, 0);
+		}
+		else
+		{
+			TestEqual(FString::Printf(TEXT("%s is recorded every frame"), *Scene), Result->NumRecordings, NumFrames);
+		}
+	}
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIRenderTest, "NativeWebUI.Render",
