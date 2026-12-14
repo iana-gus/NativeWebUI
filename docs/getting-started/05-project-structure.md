@@ -146,8 +146,8 @@ You only need this to read or change the plugin:
 | `Plugins/NativeWebUI/Source/NativeWebUI` | The runtime: the widgets, values, renderer, scripts, input, inspector and benchmark |
 | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | The render-thread drawing. Its shaders are in `Plugins/NativeWebUI/Shaders`. It is a separate module because shaders must load before the engine starts |
 | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: the **Web UI** file types, live reload, **Create Widget Blueprint**, building components, and cooking the input asset |
-| `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi with its SVG plugin, LunaSVG and PlutoVG |
-| `Plugins/NativeWebUI/Source/QuickJSLibrary` | Unmodified QuickJS-ng |
+| `Plugins/NativeWebUI/Source/ThirdParty/RmlUiLibrary` | Unmodified RmlUi with its SVG plugin, LunaSVG and PlutoVG |
+| `Plugins/NativeWebUI/Source/ThirdParty/QuickJSLibrary` | Unmodified QuickJS-ng |
 | `Plugins/NativeWebUI/React` | The `native-web-ui` package that components import, its types (`native.d.ts`), and the build script `Build.mjs` |
 | `Plugins/NativeWebUI/Content` | `Base.rcss`, the default input asset and its actions, and test and benchmark files |
 | `Plugins/NativeWebUICommonUI` | The separate plugin for games that use CommonUI |

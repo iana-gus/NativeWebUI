@@ -84,9 +84,10 @@ need them; each one needs its own builds and test runs.
 
 ## Platforms
 
-Releases are built and tested on Windows. The plugin is written for every platform Unreal supports and is expected to work on
-them, but macOS, Linux, consoles and mobile devices are untested. A platform becomes supported once its tests run for each
-release.
+Releases are built and tested on Windows, and the plugin's modules build only for Win64: `PlatformAllowList` in
+`NativeWebUI.uplugin` lists it alone. The code is written for every platform Unreal supports, but macOS, Linux, consoles and
+mobile devices are untested. To try another platform, add it to each module's `PlatformAllowList`. A platform becomes supported
+once its tests run for each release.
 
 ## Upgrading from 0.1
 

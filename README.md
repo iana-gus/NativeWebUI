@@ -270,8 +270,9 @@ Not supported yet: CSS grid, `calc()`, right-to-left languages such as Arabic an
 
 ## Make a release
 
-Run `Build\Release.bat D:\UnrealEngine\UE_5.8`, with your own engine folder. It writes two zips to `Saved/Release`: the plugin, and
-Native Web UI for CommonUI.
+Run `Build\Release.bat D:\UnrealEngine\UE_5.8`, with your own engine folder. It builds the plugin for the editor and Win64 games,
+as Fab does, and writes three zips to `Saved/Release`: the plugin and Native Web UI for CommonUI to download from GitHub, and the
+plugin's source to send to Fab.
 
 ## Contributing
 
@@ -283,7 +284,8 @@ describes what each release keeps working.
 MIT, see [LICENSE](LICENSE). The plugin includes [RmlUi](https://github.com/mikke89/RmlUi),
 [QuickJS-ng](https://github.com/quickjs-ng/quickjs), [LunaSVG](https://github.com/sammycage/lunasvg) and
 [PlutoVG](https://github.com/sammycage/plutovg) (all MIT). PlutoVG contains parts of the FreeType rasterizer, under the FreeType
-License, and stb libraries, in the public domain or under MIT; their licences are in `Plugins/NativeWebUI/Source/RmlUiLibrary`.
+License, and stb libraries, in the public domain or under MIT; their licences are in
+`Plugins/NativeWebUI/Source/ThirdParty/RmlUiLibrary`.
 Portions of this software are copyright © 2000-2014 The FreeType Project (www.freetype.org). All rights reserved.
 It links the FreeType library and the Enhanced Input plugin that ship with Unreal Engine.
 Native Web UI for CommonUI links the CommonUI plugin, which also ships with Unreal Engine.

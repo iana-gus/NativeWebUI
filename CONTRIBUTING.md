@@ -105,6 +105,26 @@ Maintainers run the packaged test before each release.
 4. Open a pull request. Describe what changed and why, how you tested it, on which platforms, and any change to public APIs.
    For a visible change, add a screenshot.
 
+## Publishing to Fab
+
+`Build\Release.bat` writes `Saved/Release/NativeWebUI-UE5.8-Fab.zip`, the plugin's source without built files, which Fab builds
+for each engine version itself. Before it builds, `Release.bat` checks the plugin the way Fab does: it builds it for the editor
+and Win64 games with each file compiled on its own, so a missing include fails there. Run the packaged test too.
+
+Some of Fab's requirements are not in the zip:
+
+- `FabURL` in `NativeWebUI.uplugin` needs the product's ID, which Fab gives once the product exists:
+  `"FabURL": "com.epicgames.launcher://ue/Fab/product/<ID>"`, with the ID from the end of the product's Publisher Portal address.
+- The listing declares that the product uses third-party software, with the details from `Plugins/NativeWebUI/ThirdPartyNotices.md`
+  in Fab's form for code plugins.
+- The listing links to the documentation on GitHub. The documents are not in the zip, because Fab allows only letters, digits
+  and underscores in file names.
+- Fab needs a product version for each engine version, each with its own zip whose `EngineVersion` names that version.
+- Native Web UI for CommonUI stays on GitHub. Fab does not allow a plugin that depends on another user-made plugin, and putting
+  its module in Native Web UI would turn on CommonUI, and its action router, in every game.
+- Fab installs code plugins into the engine (`Engine/Plugins/Fab`), not into the project. To try that, copy the plugin that
+  `BuildPlugin` makes there, enable it in a new project and run the plugin tests, then remove it.
+
 ## Reporting a bug
 
 Open an issue with:

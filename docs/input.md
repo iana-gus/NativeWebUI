@@ -266,8 +266,9 @@ button. For a document, the middle is rarely the selected element. The **Native 
 focused document, which clicks its selected element. Other widgets keep CommonUI's click, and an action bound to the button on the
 active CommonUI screen still comes first. Games without CommonUI do not need the plugin.
 
-1. Unpack the release's `NativeWebUICommonUI` zip into your project's `Plugins` folder, beside `NativeWebUI`. To use the latest
-   source instead, copy `Plugins/NativeWebUICommonUI` there.
+1. Unpack the `NativeWebUICommonUI` zip from the GitHub release into your project's `Plugins` folder. To use the latest source
+   instead, copy `Plugins/NativeWebUICommonUI` there. The plugin is only on GitHub, not on Fab, because it turns on CommonUI,
+   which games without CommonUI do not want. It works with Native Web UI from Fab too, which Unreal installs in the engine.
 2. Turn on **Native Web UI for CommonUI** in **Edit > Plugins** and restart the editor. This also turns on CommonUI.
 
 CommonUI then uses the plugin's action router, `UNativeWebUIActionRouter`, in place of its own. If your game has its own router, a

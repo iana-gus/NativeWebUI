@@ -31,7 +31,8 @@ compiles the plugin, which needs Visual Studio.
 CommonUI turns the gamepad's accept button into a mouse click at the middle of the focused widget. For a document, that is rarely
 the selected button. If your game uses CommonUI, also install **Native Web UI for CommonUI**:
 
-1. Unpack its zip into `Plugins`, beside `NativeWebUI`, or copy `Plugins/NativeWebUICommonUI` from the repository.
+1. Unpack its zip from the GitHub release into `Plugins`, or copy `Plugins/NativeWebUICommonUI` from the repository. It is only on
+   GitHub, also for Native Web UI from Fab.
 2. Turn on **Native Web UI for CommonUI** in **Edit > Plugins** and restart.
 
 If your game has its own CommonUI action router, read [Games that use CommonUI](../input.md#games-that-use-commonui). Games
