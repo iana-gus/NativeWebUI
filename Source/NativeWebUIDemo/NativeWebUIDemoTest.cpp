@@ -21,8 +21,16 @@
 #include "Framework/Application/NavigationConfig.h"
 #include "Framework/Application/SlateUser.h"
 #include "Kismet/GameplayStatics.h"
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/WidgetComponent.h"
+#include "Components/WidgetInteractionComponent.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Misc/FileHelper.h"
+#include "TextureResource.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIDemoBeacon.h"
+#include "NativeWebUIDemoScreen.h"
 #include "NativeWebUIPauseMenu.h"
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
@@ -337,6 +345,127 @@ bool FNativeWebUIPauseMenuTest::RunTest(const FString&)
 	CheckOpen(TEXT("Stays open while the menu button is held"), true);
 	Press(EKeys::Gamepad_Special_Right);
 	CheckOpen(TEXT("Closed after holding"), false);
+	return true;
+}
+
+namespace
+{
+	/** The colour at a point of a widget component's texture. */
+	FColor ReadWidgetComponent(UWidgetComponent& Component, int32 X, int32 Y)
+	{
+		UTextureRenderTarget2D* Target = Component.GetRenderTarget();
+		FTextureRenderTargetResource* Resource = Target ? Target->GameThread_GetRenderTargetResource() : nullptr;
+		TArray<FColor> Pixels;
+		if (!Resource || !Resource->ReadPixels(Pixels) || X >= Target->SizeX || Y >= Target->SizeY)
+		{
+			return FColor::Magenta;
+		}
+		return Pixels[Y * Target->SizeX + X];
+	}
+}
+
+/**
+ * A document in the world: a widget component in front of the player shows it, and a widget interaction component clicks it.
+ * Run with -game.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIDemoWorldSpaceTest, "NativeWebUIDemo.WorldSpace",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIDemoWorldSpaceTest::RunTest(const FString&)
+{
+	struct FState
+	{
+		TWeakObjectPtr<AActor> Actor;
+		TWeakObjectPtr<UWidgetComponent> Screen;
+		TWeakObjectPtr<UWidgetInteractionComponent> Pointer;
+		TArray<FString> Clicked;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	// Red until the panel is clicked, then blue. Clicks also reach the game as OnElementClicked.
+	FFileHelper::SaveStringToFile(TEXT(R"(<rml><head><style>
+		body { width: 100%; height: 100%; background-color: #202020; }
+		#panel { position: absolute; left: 50px; top: 50px; right: 50px; bottom: 50px; background-color: #ff0000; }
+		#panel:hover { border: 10px #00ff00; }
+		#material { position: absolute; left: 5px; top: 5px; width: 40px; height: 40px; decorator: material(/NativeWebUI/Tests/M_NativeWebUITest); }
+		#glass { position: absolute; right: 5px; bottom: 5px; width: 40px; height: 40px; backdrop-filter: blur(4px); }
+		</style><script>
+		ui.getElementById("panel").addEventListener("click", () => ui.getElementById("panel").setStyle("background-color", "#0000ff"));
+		</script></head><body><div id="panel"/><div id="material"/><div id="glass"/></body></rml>)"), *(FPaths::ProjectSavedDir() / TEXT("NativeWebUI/WorldSpace.rml")));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State] {
+		UWorld* World = GEngine->GameViewport->GetWorld();
+		APlayerController* Player = World->GetFirstPlayerController();
+		if (!TestNotNull(TEXT("A player"), Player))
+		{
+			return;
+		}
+		FVector Eye;
+		FRotator View;
+		Player->GetPlayerViewPoint(Eye, View);
+		const FRotator Facing(0.0, View.Yaw, 0.0);
+
+		// A 400 by 200 screen, 3 metres ahead at eye height, facing the player.
+		AActor* Actor = World->SpawnActor<AActor>();
+		UWidgetComponent* Screen = NewObject<UWidgetComponent>(Actor);
+		Actor->SetRootComponent(Screen);
+		Screen->RegisterComponent();
+		Screen->SetWorldLocationAndRotation(Eye + Facing.Vector() * 300.0, Facing + FRotator(0.0, 180.0, 0.0));
+		Screen->SetDrawSize(FVector2D(400, 200));
+		Screen->SetWorldScale3D(FVector(0.4));
+
+		UUserWidget* Content = CreateWidget<UNativeWebUIDemoScreen>(Player);
+		UNativeWebUIWidget* Document = Content->WidgetTree->ConstructWidget<UNativeWebUIWidget>();
+		Document->DocumentPath = TEXT("../Saved/NativeWebUI/WorldSpace.rml");
+		Content->WidgetTree->RootWidget = Document;
+		Screen->SetWidget(Content);
+
+		// Points from just ahead of the player's eyes at the screen's centre.
+		UWidgetInteractionComponent* Pointer = NewObject<UWidgetInteractionComponent>(Actor);
+		Pointer->RegisterComponent();
+		Pointer->SetWorldLocationAndRotation(Eye + Facing.Vector() * 50.0, Facing);
+		Pointer->InteractionDistance = 1000.0f;
+
+		State->Actor = Actor;
+		State->Screen = Screen;
+		State->Pointer = Pointer;
+	}, 3.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State] {
+		UWidgetComponent* Screen = State->Screen.Get();
+		if (!TestNotNull(TEXT("The widget component exists"), Screen))
+		{
+			return;
+		}
+		const FColor Panel = ReadWidgetComponent(*Screen, 200, 100);
+		TestTrue(FString::Printf(TEXT("The document is drawn into the component (%s)"), *Panel.ToString()), Panel.R > 200 && Panel.B < 40);
+		const FColor Margin = ReadWidgetComponent(*Screen, 20, 100);
+		TestTrue(FString::Printf(TEXT("with its layout (%s)"), *Margin.ToString()), Margin.R < 60);
+		const FColor Hovered = ReadWidgetComponent(*Screen, 55, 100);
+		TestTrue(FString::Printf(TEXT("The pointer hovers the panel (%s)"), *Hovered.ToString()), Hovered.G > 200 && Hovered.R < 40);
+		const FColor Material = ReadWidgetComponent(*Screen, 25, 25);
+		TestTrue(FString::Printf(TEXT("A material is drawn (%s)"), *Material.ToString()), Material.R > 200 && Material.G > 60 && Material.G < 200);
+		SaveScreenshot(TEXT("WorldSpace.png"));
+
+		UWidgetInteractionComponent* Pointer = State->Pointer.Get();
+		TestTrue(TEXT("The pointer is over the component"), Pointer && Pointer->IsOverHitTestVisibleWidget());
+		if (Pointer)
+		{
+			Pointer->PressPointerKey(EKeys::LeftMouseButton);
+			Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
+		}
+	}, 1.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State] {
+		UWidgetComponent* Screen = State->Screen.Get();
+		if (Screen)
+		{
+			const FColor Panel = ReadWidgetComponent(*Screen, 200, 100);
+			TestTrue(FString::Printf(TEXT("A click through the interaction component reaches the document (%s)"), *Panel.ToString()),
+				Panel.B > 200 && Panel.R < 40);
+			SaveScreenshot(TEXT("WorldSpaceClicked.png"));
+		}
+		if (AActor* Actor = State->Actor.Get())
+		{
+			Actor->Destroy();
+		}
+	}, 1.0f));
 	return true;
 }
 

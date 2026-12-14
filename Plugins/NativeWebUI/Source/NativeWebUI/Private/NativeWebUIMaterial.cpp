@@ -11,7 +11,9 @@
 #include "Misc/PackageName.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
+#include "RenderingThread.h"
 #include "Slate/WidgetRenderer.h"
+#include "TextureResource.h"
 #include "Styling/SlateBrush.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Images/SImage.h"
@@ -28,6 +30,8 @@ struct FNativeWebUIMaterialElement
 	const Rml::Context* Context = nullptr;
 	bool bAnimated = false;
 	bool bDrawn = false;
+	/** False in the editor while some of the material's shaders are missing, which Slate compiles when it first needs them. */
+	bool bComplete = true;
 	FIntPoint Size = FIntPoint::ZeroValue;
 	TStrongObjectPtr<UMaterialInstanceDynamic> Instance;
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
@@ -204,17 +208,34 @@ FNativeWebUIMaterials::FNativeWebUIMaterials(FNativeWebUIRenderer& InRenderer)
 	, Instancer(MakeUnique<FNativeWebUIMaterialInstancer>(*this))
 {
 	Rml::Factory::RegisterDecoratorInstancer("material", Instancer.Get());
+	Ticker = FTSTicker::GetCoreTicker().AddTicker(TEXT("NativeWebUI.Materials"), 0.0f, [this](float) {
+		Draw();
+		return true;
+	});
 }
 
-FNativeWebUIMaterials::~FNativeWebUIMaterials() = default;
-
-bool FNativeWebUIMaterials::Draw(const Rml::Context& Context)
+FNativeWebUIMaterials::~FNativeWebUIMaterials()
 {
-	bool bDrew = false;
+	FTSTicker::RemoveTicker(Ticker);
+}
+
+bool FNativeWebUIMaterials::Paint(const Rml::Context& Context)
+{
+	FPainted& Document = Painted.FindOrAdd(&Context);
+	Document.Frame = GFrameCounter;
+	const bool bMaterialsDrawn = Document.bMaterialsDrawn;
+	Document.bMaterialsDrawn = false;
+	return bMaterialsDrawn;
+}
+
+void FNativeWebUIMaterials::Draw()
+{
 	for (FNativeWebUIMaterialElement* Data : Elements)
 	{
 		Rml::Element* Element = Data->Element.get();
-		if (Data->Context != &Context || !Element)
+		FPainted* Document = Painted.Find(Data->Context);
+		// A document that is not on screen, or that its widget component draws less often, keeps its textures as they are.
+		if (!Element || !Document || Document->Frame + 2 < GFrameCounter)
 		{
 			continue;
 		}
@@ -230,31 +251,48 @@ bool FNativeWebUIMaterials::Draw(const Rml::Context& Context)
 			}
 			Data->Parameters = MoveTemp(Parameters);
 		}
-		if (!Data->bDrawn || bNewParameters || Data->bAnimated)
+		if (!Data->bDrawn || bNewParameters || Data->bAnimated || !Data->bComplete)
 		{
 			DrawElement(*Data);
-			bDrew |= Data->bDrawn;
+			Document->bMaterialsDrawn |= Data->bDrawn;
 		}
 	}
-	return bDrew;
+	// Forgets documents that no longer have materials, as they may be gone.
+	for (auto It = Painted.CreateIterator(); It; ++It)
+	{
+		if (!Elements.ContainsByPredicate([&](const FNativeWebUIMaterialElement* Data) { return Data->Context == It.Key(); }))
+		{
+			It.RemoveCurrent();
+		}
+	}
 }
 
 void FNativeWebUIMaterials::DrawElement(FNativeWebUIMaterialElement& Data)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.DrawMaterial");
 #if WITH_EDITOR
-	// In the editor, shaders may still be compiling, and Slate draws nothing until they are ready. The widget paints every frame,
-	// so this tries again then. Cooked games have their shaders.
+	// In the editor, shaders may still be compiling, and Slate draws nothing until they are ready. This tries again next frame.
+	// Slate also compiles some shaders when it first draws a material, so that drawing may be empty: until all are there, the
+	// material is drawn every frame. Cooked games have all their shaders.
 	const FMaterialResource* Resource = Data.Instance->GetMaterialResource(GMaxRHIShaderPlatform);
 	if (!Resource || !Resource->IsCompilationFinished())
 	{
 		return;
 	}
+	Data.bComplete = Resource->IsGameThreadShaderMapComplete();
 #endif
 	if (!WidgetRenderer)
 	{
 		// Gamma correction makes the texture hold sRGB colours, as the document does.
 		WidgetRenderer = MakeUnique<FWidgetRenderer>(true, true);
+	}
+	if (!Data.bDrawn)
+	{
+		// A new texture is cleared when the scene next renders, which would erase a material that is drawn once. Clear it now.
+		FTextureRenderTargetResource* TargetResource = Data.Target->GameThread_GetRenderTargetResource();
+		ENQUEUE_RENDER_COMMAND(NativeWebUIClearMaterial)([TargetResource](FRHICommandListImmediate& RHICmdList) {
+			TargetResource->FlushDeferredResourceUpdate(RHICmdList);
+		});
 	}
 	WidgetRenderer->DrawWidget(Data.Target.Get(), Data.Image.ToSharedRef(), FVector2D(Data.Size), static_cast<float>(FApp::GetDeltaTime()));
 	Data.bDrawn = true;

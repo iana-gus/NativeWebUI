@@ -33,6 +33,7 @@
 #include "UObject/CoreRedirects.h"
 #include "NativeWebUIInputSubsystem.h"
 #include "NativeWebUIInspector.h"
+#include "NativeWebUIMaterial.h"
 #include "NativeWebUIRenderer.h"
 #include "NativeWebUIRuntime.h"
 #include "NativeWebUITextInput.h"
@@ -988,6 +989,8 @@ namespace
 				.FocusWhenFirstShown(false)[Widget];
 			FSlateApplication::Get().AddWindow(Window);
 			FSlateApplication::Get().TakeScreenshot(Widget, Pixels, Size); // The first frame uploads textures.
+			// Between frames, a ticker draws the materials that the first frame showed.
+			FNativeWebUIRuntime::Get()->GetMaterials().Draw();
 			const bool bCaptured = FSlateApplication::Get().TakeScreenshot(Widget, Pixels, Size);
 			FSlateApplication::Get().DestroyWindowImmediately(Window);
 			if (!Test.TestTrue(TEXT("Screenshot taken"), bCaptured && Size.X >= 400 && Size.Y >= 200))

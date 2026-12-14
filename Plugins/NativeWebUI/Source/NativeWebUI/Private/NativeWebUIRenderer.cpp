@@ -238,9 +238,8 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	FTextureRenderTargetResource* Resource = Target->Texture->GameThread_GetRenderTargetResource();
 
 	// Recording costs time on every frame, so it is skipped while nothing that affects the picture changed.
-	// Animated materials and materials with new parameters are drawn into their textures first, which the recording then shows.
-	FNativeWebUIMaterials& Materials = FNativeWebUIRuntime::Get()->GetMaterials();
-	const bool bMaterialsDrawn = Materials.Draw(Context);
+	// Materials drawn into their textures since the last paint must be recorded again.
+	const bool bMaterialsDrawn = FNativeWebUIRuntime::Get()->GetMaterials().Paint(Context);
 	const bool bRecord = bMayHaveChanged || bMaterialsDrawn || CVarRecordEveryFrame.GetValueOnGameThread() || Target->RecordedSize != Size
 		|| Target->RecordedResource != Resource || Target->RecordedResourceVersion != ResourceVersion;
 	if (bRecord)
@@ -251,8 +250,6 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 		++NumRecordings;
 		PaintedContext = &Context;
 		Context.Render();
-		// Elements that just got a material appear in this recording, so their textures must be drawn before it is.
-		Materials.Draw(Context);
 		Flush();
 		PaintedContext = nullptr;
 		Target->BackdropBlurs.Reset();

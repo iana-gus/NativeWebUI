@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "RmlUiIncludes.h"
 
 class FNativeWebUIRenderer;
@@ -22,10 +23,16 @@ public:
 	~FNativeWebUIMaterials();
 
 	/**
-	 * Draws the materials of a context that are new, animated or have new parameters. Returns true if it drew any. Game thread; call
-	 * it before the context's recording is sent to the render thread.
+	 * Draws the materials that are new, animated or have new parameters, in documents painted in the last frames. Slate cannot draw
+	 * while it paints another widget, as it does in a widget component, so a ticker calls this once a frame, outside painting.
 	 */
-	bool Draw(const Rml::Context& Context);
+	void Draw();
+
+	/**
+	 * Notes that a document is being painted, and returns true if any of its materials were drawn since it last was, so that it must
+	 * be recorded again. A material that appears is drawn on the next frame.
+	 */
+	bool Paint(const Rml::Context& Context);
 
 private:
 	friend class FNativeWebUIMaterialDecorator;
@@ -36,4 +43,12 @@ private:
 	TUniquePtr<Rml::DecoratorInstancer> Instancer;
 	TUniquePtr<FWidgetRenderer> WidgetRenderer;
 	TArray<FNativeWebUIMaterialElement*> Elements;
+	FTSTicker::FDelegateHandle Ticker;
+
+	struct FPainted
+	{
+		uint64 Frame = 0;
+		bool bMaterialsDrawn = false;
+	};
+	TMap<const Rml::Context*, FPainted> Painted;
 };

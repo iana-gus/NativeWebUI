@@ -145,6 +145,26 @@ A menu needs the mouse cursor and the keyboard or gamepad, and should usually pa
 `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` does all of this in C++. [A menu in Input](input.md#a-menu) has each
 Blueprint node.
 
+### In the world
+
+A screen in the level, such as a terminal, a shop sign or a name over a character, uses Unreal's **Widget Component**:
+
+1. Create a Widget Blueprint that holds the Native Web UI widget, as above. A widget component needs a Widget Blueprint; it cannot
+   take the Native Web UI widget alone.
+2. Add a **Widget Component** to an actor, set its **Widget Class** to that Blueprint, and set **Draw Size**, for example
+   800 by 450. The document is laid out at that size: `1dp` is one pixel of it, whatever the screen's resolution. Scale the
+   component to set its size in the world.
+3. For the player to point and click, add a **Widget Interaction Component** to the player's pawn or camera, and call **Press
+   Pointer Key** and **Release Pointer Key** with the left mouse button from an input action. Hover, `:hover` styles, clicks,
+   scripts and **On Element Clicked** then work as on the screen.
+
+Materials and SVG images work in widget components too. `backdrop-filter` cannot blur the level behind a widget component,
+since the component draws the document into its own texture before the level is drawn.
+
+Like other unlit surfaces, the component's colours go through the camera's exposure and tone mapping, so a dark level with
+automatic exposure brightens them. Set a fixed exposure, or lower the component's **Tint Color and Opacity**, if they look washed out.
+Keyboard and gamepad input through the interaction component is not tested yet.
+
 ### In C++
 
 Add `NativeWebUI` to your module's dependencies, `Json` if you set values, and `EnhancedInput` if you use the input asset's

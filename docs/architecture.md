@@ -53,9 +53,11 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
   scene. Slate rounds its corners in the downsampled texture, so the radius is divided by the downsampling.
 - **`decorator: material()` draws Unreal materials with Slate.** A user-interface material needs Slate's shaders, so for each
   element Slate draws an image of a dynamic material instance into a render target with `FWidgetRenderer`, which the document
-  then shows as a texture. Materials are drawn on the game thread before the document is recorded: animated ones every frame,
-  others when new or when their `material-` attributes change. The renderer counts each drawing in the texture, so that a redrawn
-  material gives a new recording.
+  then shows as a texture. Slate cannot draw while it paints another widget, as it does in a widget component, so a core ticker
+  draws the materials once a frame, outside painting: animated ones every frame, others when new or when their `material-`
+  attributes change, and only for documents painted in the last frames. The renderer counts each drawing in the texture, so
+  that the next paint records again. A new material therefore appears one frame after its element. In the editor, Slate compiles
+  some shaders when it first draws a material, so a material is drawn every frame until its shaders are complete.
 - **Box shadows are corrected while recording.** RmlUi clips a shadow before blurring it, which leaves it too faint.
 - **QuickJS-ng is the JavaScript engine.** It is small and needs no JIT, which consoles and iOS forbid. Animations
   should therefore run in stylesheets rather than JavaScript.

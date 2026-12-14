@@ -177,7 +177,8 @@ the same material can differ.
 
 Slate draws the material into a texture as large as the element, which the document shows like an image, so filters, masks,
 transforms and clipping apply to it. Each element with a material has its own texture. An animated material draws its texture and
-the document every frame; see [Performance](performance.md). In the editor, a material appears once its shaders have compiled.
+the document every frame; see [Performance](performance.md). A material appears one frame after its element. In the editor, it
+appears once its shaders have compiled, and is drawn every frame until all of them have.
 
 Like textures, materials that are only named in a stylesheet are not packaged by themselves. Add their folder to **Project Settings
 > Packaging > Additional Asset Directories to Cook**.
