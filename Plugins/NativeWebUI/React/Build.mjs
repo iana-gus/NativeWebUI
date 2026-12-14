@@ -78,6 +78,14 @@ const report = text => {
 
 // The tools are dependencies of native-web-ui, so npm may have installed them next to it rather than in the project.
 const requireTool = createRequire(join(project, "node_modules", "native-web-ui", "package.json"));
+// Projects set up before the plugin moved from React to Preact have React's packages instead.
+let preact;
+try {
+	preact = dirname(requireTool.resolve("preact/package.json"));
+} catch {
+	console.log("warning: Components now use Preact, which is not installed. Set up again: node Plugins/NativeWebUI/React/Build.mjs . setup");
+	process.exit(0);
+}
 const typeScript = join(dirname(requireTool.resolve("typescript/package.json")), "bin", "tsc");
 const check = spawnSync(process.execPath, benchmark ? [typeScript, "-p", join(reactFolder, "tsconfig.benchmark.json")] : [typeScript],
 	{ cwd: project, encoding: "utf8" });
@@ -97,6 +105,10 @@ try {
 		outbase: content,
 		absWorkingDir: project,
 		logLevel: "silent",
+		// Components import from "react"; Preact's compatibility layer stands in for it.
+		jsx: "automatic",
+		jsxImportSource: "preact",
+		alias: { react: join(preact, "compat"), "react-dom": join(preact, "compat"), preact },
 	});
 	report(esbuild.formatMessagesSync(result.warnings, { kind: "warning", color: false }).join(""));
 } catch (failure) {

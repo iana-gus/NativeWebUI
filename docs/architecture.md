@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate -> screen
+React components (rendered by Preact) -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate -> screen
 ```
 
 | Part | Location | Job |
@@ -19,7 +19,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `FNativeWebUIDocument` | same, private | Runs the scripts linked from a document |
 | `FNativeWebUIScript` | same, private | JavaScript for one document: elements, events, timers and logging |
 | `FNativeWebUIInspector`, `SNativeWebUIInspector` | same, private | The element inspector, left out of Shipping builds: a list of every widget's view, the highlight drawn over the selected element, picking, and the Slate panel that shows elements, styles, values and each view's log. Its tab is listed in the editor's Tools > Instrumentation > Debug, and the console command `NativeWebUI.Inspector` opens it in games too |
-| `native-web-ui` | `Plugins/NativeWebUI/React` | TypeScript package that lets React create and change RmlUi elements |
+| `native-web-ui` | `Plugins/NativeWebUI/React` | TypeScript package that lets React components, rendered by Preact, create and change RmlUi elements |
 | `QuickJSLibrary` | `Plugins/NativeWebUI/Source/QuickJSLibrary` | Unmodified QuickJS-ng source |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source with its SVG plugin, and LunaSVG and PlutoVG, which draw SVG; compiled by Unreal's build tool |
 | `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists and creates markup, stylesheets, React components and scripts in the Content Browser, reloads them when saved, and creates Widget Blueprints from markup. Also adds the input asset chosen in Project Settings to the cook, which runs as a commandlet |
@@ -61,16 +61,21 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 - **Box shadows are corrected while recording.** RmlUi clips a shadow before blurring it, which leaves it too faint.
 - **QuickJS-ng is the JavaScript engine.** It is small and needs no JIT, which consoles and iOS forbid. Animations
   should therefore run in stylesheets rather than JavaScript.
-- **Components use React, not a lighter framework.** Measured on the demo's HUD with two values changing every frame, React's
-  render costs about 0.32 ms of QuickJS time per frame, Preact about 0.20 ms, and markup data binding none (widget totals 0.47, 0.34
-  and 0.11 ms). Preact would also load faster, about 3 ms instead of 13. React was kept. Values that change
-  every frame are better shown with markup data binding, which neither framework can match.
+- **Components are written for React and rendered by Preact.** Components import from `react` as usual; the build and the
+  TypeScript settings point that at Preact's compatibility layer. In the packaged benchmark, Preact took a fifth to a quarter less
+  game-thread time than React per frame (`react-50` 2.3 ms instead of 2.8, `react-2` 0.39 instead of 0.51), half as long to start
+  (6 to 7 ms instead of 12 to 13) and 0.95 MB of script memory instead of 1.6, since an interpreter runs all of React's larger
+  code. `native-web-ui` gives Preact the few parts of a
+  browser's DOM it uses, over RmlUi's elements, and keeps a copy of the tree so that Preact can walk siblings. The compatibility
+  layer's hook that rewrites every element's properties on every render cost a further 0.5 ms in `react-50`; the package
+  replaces it with one that only does the work for components, and makes those changes in its elements instead. React was used
+  until version 0.2. Values that change every frame are still better shown with markup data binding, which costs no script.
 - **Scripts have a time and a memory limit.** QuickJS's interrupt handler stops JavaScript that runs longer than the time limit
   since the game last called into it, so an endless loop costs one long frame instead of the game. Each document's engine has its
   own memory limit. The engine measures its stack from where each call enters JavaScript, since that depth differs between calls.
   The limits are project settings, in `UNativeWebUISettings`.
 - **Each document has its own JavaScript engine.** Documents cannot affect each other, and closing one frees everything. The
-  cost is about 8 ms and 1.4 MB for each document that uses React (desktop PC, Development build). Sharing an engine is
+  cost is about 6 ms and 1 MB for each document that uses components (desktop PC, Development build). Sharing an engine is
   possible if games need many at once.
 - **Translated text is written as `NSLOCTEXT`.** Unreal's own tools find it in markup and components, so no custom ones are needed.
 - **A language change only reloads markup that contains translated text.** Otherwise scripts receive `languagechange`, so React

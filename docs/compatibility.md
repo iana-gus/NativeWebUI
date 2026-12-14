@@ -65,7 +65,7 @@ script functions may be added in minor releases.
 - How documents look to the pixel: anti-aliasing, text rendering, and fixes to layout or drawing that make documents match the
   style guide or browsers more closely.
 - The inspector's window and what it shows.
-- The versions of RmlUi, QuickJS-ng, React and the build tools that the plugin includes. A new version that changes something
+- The versions of RmlUi, QuickJS-ng, Preact and the build tools that the plugin includes. A new version that changes something
   on this page counts as that kind of change.
 - Log messages and their wording.
 - Defaults, such as the script limits, as long as a project's own settings keep their values.

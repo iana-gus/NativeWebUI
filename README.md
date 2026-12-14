@@ -1,7 +1,8 @@
 # Native Web UI
 
 Build Unreal Engine interfaces with web-style markup and stylesheets. Unreal draws them directly: there is no embedded
-browser. User interfaces can also be written as React components in TypeScript.
+browser. User interfaces can also be written as React components in TypeScript, which the plugin renders with
+[Preact](https://preactjs.com), a smaller library with the same API.
 
 **Status:** beta, version 0.2. Unreal Engine 5.8 on Windows. Other platforms are expected to work but are untested. Until 1.0,
 any release may change the API; [compatibility](docs/compatibility.md) says what 1.0 will keep stable.
@@ -206,5 +207,5 @@ License, and stb libraries, in the public domain or under MIT; their licences ar
 Portions of this software are copyright © 2000-2014 The FreeType Project (www.freetype.org). All rights reserved.
 It links the FreeType library and the Enhanced Input plugin that ship with Unreal Engine.
 Native Web UI for CommonUI links the CommonUI plugin, which also ships with Unreal Engine.
-Built scripts contain [React](https://github.com/facebook/react) (MIT). The build tools, esbuild (MIT) and TypeScript
+Built scripts contain [Preact](https://github.com/preactjs/preact) (MIT). The build tools, esbuild (MIT) and TypeScript
 (Apache 2.0), are not shipped.

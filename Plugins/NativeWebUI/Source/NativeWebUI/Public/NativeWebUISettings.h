@@ -35,8 +35,8 @@ public:
 
 	/**
 	 * The most memory one document's JavaScript may use, in megabytes. Beyond it, the script that asks for more fails with an
-	 * "out of memory" error. A document with React needs about 1.5 MB to start. Applies to documents loaded afterwards. 0 removes
-	 * the limit.
+	 * "out of memory" error. A document with React components needs about 1 MB to start. Applies to documents loaded afterwards.
+	 * 0 removes the limit.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Scripts", meta = (ClampMin = "0", DisplayName = "Script Memory Limit (MB)"))
 	int32 ScriptMemoryLimit = 64;

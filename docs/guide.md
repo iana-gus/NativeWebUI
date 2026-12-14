@@ -517,14 +517,21 @@ taps and clicks reach the scrollbar instead of the content. See the [style guide
 
 ## React components
 
+Components are written with React's API and rendered by [Preact](https://preactjs.com), a smaller and faster library that
+works the same way. Import from `react` as in any React project.
+
 ### Setting up
 
 React needs [Node.js](https://nodejs.org). The first time you save a component, the editor offers to set up React for the project.
-Choose **Set Up**: npm downloads React, TypeScript and esbuild into the project folder, then the component is built. The setup adds
+Choose **Set Up**: npm downloads Preact, TypeScript and esbuild into the project folder, then the component is built. The setup adds
 `package.json`, `package-lock.json`, `tsconfig.json` and `node_modules` to the project folder. Commit the first three, but keep
 `node_modules` out of version control. Anyone who clones the project gets the same offer.
 
 To build by hand, run `node Plugins/NativeWebUI/React/Build.mjs .` in the project folder, or add `setup` to set up React too.
+
+Version 0.2 and earlier rendered components with React itself. A project set up then has React's packages instead of Preact's,
+and the build warns until it is set up again: run `node Plugins/NativeWebUI/React/Build.mjs . setup` in the project folder.
+Components need no changes.
 On Windows, `Plugins\NativeWebUI\React\Build.bat .` does the same and also finds Node.js when it was installed after the
 terminal was opened.
 
@@ -587,7 +594,7 @@ compile prints a warning and uses the last built scripts.
 Compiling the project also builds every component. Commit the built `.js` files: the game runs them, and does not need Node.js.
 
 A file can call `render` several times, for different elements. Each component file is built into its own script, which includes
-React; several components that appear together are best imported into one file that calls `render`.
+Preact; several components that appear together are best imported into one file that calls `render`.
 
 ### Elements and properties
 
@@ -601,7 +608,7 @@ Components create RmlUi elements, so tag names and styles are those of [markup](
 | `style={{ backgroundColor: "#f00", width: "10dp" }}` | `background-color: #f00; width: 10dp`. Write sizes as text with a unit |
 | `value`, `checked` | The field's value. Set by React, they do not cause `onChange` |
 | `autoFocus` | Selects the element when it appears |
-| `ref` | Gives the element's [script object](#elements), with `focus()`, `setStyle()` and the rest |
+| `ref` | Gives the element, with `focus()`, `setStyle()`, `setAttribute()` and `addEventListener()` as on a [script object](#elements) |
 
 ### Events
 
@@ -624,9 +631,9 @@ Components create RmlUi elements, so tag names and styles are those of [markup](
 The event is a plain object: `type`, plus what RmlUi reports, such as `mouse_x`, `mouse_y`, `button`, `ctrl_key` and
 `key_identifier` (a number from RmlUi's key list). It has no `preventDefault` or `stopPropagation`.
 
-A few React names do not match RmlUi's: double clicks are `dblclick`, the wheel is `mousescroll`, and there is no `mouseenter`.
-`onDoubleClick`, `onWheel` and `onMouseEnter` therefore never fire. Use `onMouseOver`, or a ref with
-`addEventListener("dblclick", ...)`.
+`onDoubleClick` receives RmlUi's `dblclick`. Two React names have no RmlUi event: the wheel is `mousescroll`, and there is no
+`mouseenter`. `onWheel` and `onMouseEnter` therefore never fire. Use `onMouseOver`, or a ref with
+`addEventListener("mousescroll", ...)`.
 
 ### Values and events
 
@@ -650,7 +657,8 @@ menu in `Content/UI/PauseMenu` works this way.
 
 ### What else works
 
-- All of React: state, effects, context, memo, reducers and custom hooks.
+- React's API: state, effects, context, memo, reducers and custom hooks, through Preact's compatibility layer. Effects run
+  straight after a render. Libraries that rely on React's internals, rather than its API, may not work.
 - `setTimeout`, `setInterval`, promises and `async` functions.
 - npm packages that do not need a browser. Install them with `npm install` in the project folder; they are built into the script.
 - `NSLOCTEXT` for [translated text](#translation).
@@ -695,8 +703,8 @@ ui.getElementById("reset").addEventListener("click", () => {
     event handler or a timer together with the promise callbacks after it. A script that runs longer, such as one stuck in an
     endless loop, is stopped where it is and an error is logged. It cannot catch this. The document's other scripts, handlers
     and timers keep working, but a React render that was stopped may leave the screen half updated.
-  - **Script Memory Limit**, 64 MB by default: the most memory one document's JavaScript may use. A document with React needs about
-    1.5 MB. The script that asks for more stops with an `out of memory` error, which it cannot reliably catch, and its memory is
+  - **Script Memory Limit**, 64 MB by default: the most memory one document's JavaScript may use. A document with components needs about
+    1 MB. The script that asks for more stops with an `out of memory` error, which it cannot reliably catch, and its memory is
     freed. The limit applies to documents loaded after it changes.
   - Recursion that goes too deep throws a `RangeError`, which scripts can catch.
 

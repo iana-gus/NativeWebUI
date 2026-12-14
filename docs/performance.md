@@ -29,13 +29,13 @@ anyone can run again on their own computer.
 - **An animated material** (`decorator: material(... animated)`) makes Slate draw the material into its texture every frame, and
   the document be recorded and drawn again, as an animation does. A material that is not animated costs nothing after it is
   drawn once.
-- **Each document with React** takes about 8 to 15 ms and 1.4 MB to start on a desktop PC. Plain markup needs no JavaScript engine
-  at all, and starts in 1 to 3 ms. Keep long-lived screens loaded rather than creating them again.
+- **Each document with React components** takes about 6 to 7 ms and 1 MB to start on a desktop PC. Plain markup needs no
+  JavaScript engine at all, and starts in 1 to 3 ms. Keep long-lived screens loaded rather than creating them again.
 - **Scripts run on the game thread.** Heavy work in a script delays the frame. One that runs longer than the script time limit, 1
   second by default, is stopped; see [How scripts run](guide.md#how-scripts-run).
-- **React renders in an interpreter**, as QuickJS has no JIT. Each component that reads a changed value renders again. In the
-  benchmark, 50 rows that each show a number and a bar cost about 0.5 ms per frame in React when 2 values change every frame, and
-  about 3 ms when all 50 do. The same rows written in markup with `{{value}}` and `data-style-width` cost about 0.23 and 0.34 ms,
+- **Components render in an interpreter**, as QuickJS has no JIT. Each component that reads a changed value renders again. In the
+  benchmark, 50 rows that each show a number and a bar cost about 0.4 ms per frame as components when 2 values change every frame,
+  and about 2.3 ms when all 50 do. The same rows written in markup with `{{value}}` and `data-style-width` cost about 0.23 and 0.34 ms,
   since they run no script. Set values only when they change, keep the components that read often-changing values small, and show
   values that change every frame, such as a timer or ammo, with markup.
 
@@ -85,13 +85,13 @@ A packaged Development game made with Unreal Engine 5.8.4, on Windows with D3D12
 
 | Scene | Game (median) | Game (99th percentile) | Update | Paint | Render thread | Start |
 |---|---|---|---|---|---|---|
-| `static` | 0.021 | 0.057 | 0.019 | 0.002 | 0 | 4.7 |
-| `markup-2` | 0.23 | 0.29 | 0.14 | 0.093 | 0.16 | 1.5 |
-| `markup-50` | 0.34 | 0.42 | 0.22 | 0.12 | 0.15 | 1.1 |
-| `react-2` | 0.51 | 0.67 | 0.40 | 0.11 | 0.16 | 12.7 |
-| `react-50` | 2.8 | 3.4 | 2.7 | 0.14 | 0.16 | 12.0 |
-| `list` | 0.064 | 0.10 | 0.063 | 0.001 | 0 | 20.9 |
-| `effects` | 0.058 | 0.10 | 0.014 | 0.044 | 0.16 | 0.5 |
+| `static` | 0.022 | 0.058 | 0.020 | 0.002 | 0 | 5.1 |
+| `markup-2` | 0.23 | 0.32 | 0.14 | 0.092 | 0.17 | 1.3 |
+| `markup-50` | 0.34 | 0.49 | 0.22 | 0.12 | 0.15 | 1.3 |
+| `react-2` | 0.39 | 0.53 | 0.27 | 0.11 | 0.16 | 5.8 |
+| `react-50` | 2.3 | 2.8 | 2.2 | 0.14 | 0.16 | 6.8 |
+| `list` | 0.061 | 0.11 | 0.060 | 0.001 | 0 | 19.6 |
+| `effects` | 0.056 | 0.10 | 0.014 | 0.042 | 0.16 | 0.5 |
 
 ### Changing the benchmark
 
