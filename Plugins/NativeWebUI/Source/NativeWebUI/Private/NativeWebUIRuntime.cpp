@@ -9,6 +9,7 @@
 #include "NativeWebUIDocument.h"
 #include "NativeWebUIMaterial.h"
 #include "NativeWebUIRenderer.h"
+#include <lunasvg.h>
 
 DEFINE_LOG_CATEGORY(LogNativeWebUI);
 
@@ -206,6 +207,22 @@ FNativeWebUIRuntime* FNativeWebUIRuntime::Get()
 			GRuntime->LoadFont(TEXT("/Engine/Slate/Fonts/Roboto-Bold.ttf"), Family, true, false);
 			GRuntime->LoadFont(TEXT("/Engine/Slate/Fonts/Roboto-Italic.ttf"), Family, false, true);
 			GRuntime->LoadFont(TEXT("/Engine/Slate/Fonts/Roboto-BoldItalic.ttf"), Family, true, true);
+		}
+		// Text in SVG images uses Roboto whatever font it names, since LunaSVG cannot use the operating system's fonts or
+		// RmlUi's. LunaSVG keeps the fonts until the program ends.
+		static TArray<TArray<uint8>> SvgFonts;
+		if (SvgFonts.IsEmpty())
+		{
+			for (const auto& [Name, bBold, bItalic] : { MakeTuple(TEXT("Regular"), false, false), MakeTuple(TEXT("Bold"), true, false),
+				MakeTuple(TEXT("Italic"), false, true), MakeTuple(TEXT("BoldItalic"), true, true) })
+			{
+				TArray<uint8>& Data = SvgFonts.AddDefaulted_GetRef();
+				if (FFileHelper::LoadFileToArray(Data, *ResolvePath(FString::Printf(TEXT("/Engine/Slate/Fonts/Roboto-%s.ttf"), Name))))
+				{
+					// An empty family makes it the font for every family.
+					lunasvg_add_font_face_from_data("", bBold, bItalic, Data.GetData(), Data.Num(), nullptr, nullptr);
+				}
+			}
 		}
 		// Used for characters that a document's own font lacks: Chinese, Japanese, Korean and Thai.
 		for (const TCHAR* Family : { TEXT("DroidSansFallback"), TEXT("NotoSansThai-Regular") })

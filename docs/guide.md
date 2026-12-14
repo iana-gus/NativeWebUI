@@ -228,6 +228,7 @@ These elements do more than show their contents:
 | `<select>` with `<option value="...">` | A drop-down list |
 | `<progress value="0.5"/>` | A bar from `0` to `1`, or to its `max` |
 | `<img src="icon.png"/>` | An image. See [Images](#images) |
+| `<svg src="icon.svg"/>` | An SVG image, or SVG shapes written inside the element. See [Images](#images) |
 | `<form>` | Sends `submit` with its fields' values when a submit button is pressed |
 | `<label for="id">` | Clicking it clicks the field with that id |
 | `<tabset>` | Tabs: `<tab>` titles and `<panel>` contents. Sends `tabchange` |
@@ -786,6 +787,8 @@ Font files are plain files, so include their folder when [packaging](#packaging-
 - A path without an extension, such as `/Game/UI/T_Portrait`, is a texture asset. Textures keep their compression and mipmaps,
   and their pixels can be shown sharp with **Filter** set to **Nearest**.
 - `image-color` tints an image.
+- SVG images use `<svg src="icon.svg"/>` or `decorator: svg(icon.svg)`, not `<img>`. They are drawn at the element's size, so
+  they stay sharp at any resolution. See the [style guide](styles.md#svg).
 - Sprite sheets and nine-slice frames are in the [style guide](styles.md#images).
 
 ## Packaging a game

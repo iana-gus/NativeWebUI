@@ -199,8 +199,12 @@ describes what each release keeps working.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The plugin includes [RmlUi](https://github.com/mikke89/RmlUi) and
-[QuickJS-ng](https://github.com/quickjs-ng/quickjs) (both MIT), and links the FreeType library and the Enhanced Input plugin that ship with Unreal Engine.
+MIT, see [LICENSE](LICENSE). The plugin includes [RmlUi](https://github.com/mikke89/RmlUi),
+[QuickJS-ng](https://github.com/quickjs-ng/quickjs), [LunaSVG](https://github.com/sammycage/lunasvg) and
+[PlutoVG](https://github.com/sammycage/plutovg) (all MIT). PlutoVG contains parts of the FreeType rasterizer, under the FreeType
+License, and stb libraries, in the public domain or under MIT; their licences are in `Plugins/NativeWebUI/Source/RmlUiLibrary`.
+Portions of this software are copyright © 2000-2014 The FreeType Project (www.freetype.org). All rights reserved.
+It links the FreeType library and the Enhanced Input plugin that ship with Unreal Engine.
 Native Web UI for CommonUI links the CommonUI plugin, which also ships with Unreal Engine.
 Built scripts contain [React](https://github.com/facebook/react) (MIT). The build tools, esbuild (MIT) and TypeScript
 (Apache 2.0), are not shipped.

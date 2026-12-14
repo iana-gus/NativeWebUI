@@ -20,6 +20,10 @@ declare module "react" {
 		/** An event sent by the game with Send UI Event: onNextTab receives "nextTab". Only the innermost handler is called. */
 		[handler: `on${Capitalize<string>}`]: ((event: any) => void) | undefined;
 	}
+	interface SVGAttributes<T> {
+		/** An SVG file for <svg> to show, relative to the document. Shapes inside <svg> do not work in React; use a file. */
+		src?: string | undefined;
+	}
 }
 
 type Props = Record<string, any>;

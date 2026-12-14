@@ -125,6 +125,29 @@ To stretch a frame without stretching its corners, name the whole image and its 
 
 The four numbers are the position and size within the image.
 
+### SVG
+
+```html
+<svg src="icons/map.svg" style="width: 32dp; height: 32dp"/>
+<svg style="width: 32dp; height: 32dp" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#ffb547"/></svg>
+```
+
+```css
+.marker { width: 14dp; height: 18dp; decorator: svg(marker.svg); }
+.trimmed { decorator: svg(marker.svg crop-to-content); }
+```
+
+SVG images are drawn into a texture as large as the element, so they are sharp at every screen size, and drawn again when the
+element's size changes. Paths are relative to the document, also in a stylesheet. The image fills the element, so give the element
+the image's proportions. `crop-to-content`, as a keyword in the decorator or an attribute of `<svg>`, drops empty space around the
+shapes. `image-color` multiplies the image's colours, so a white icon takes any colour. `filter: drop-shadow(...)` follows its
+shape, where `box-shadow` would follow the element's box.
+
+In React, use a file: `<svg src="icon.svg"/>`. Shapes written inside `<svg>` only work in markup.
+
+Text in SVG images uses Roboto, whatever font it names. For another font, convert the text to paths in your drawing program.
+SVG files are not assets; package them with your other UI files, as [Packaging a game](guide.md#packaging-a-game) describes.
+
 ## Unreal materials
 
 An element can be filled with a material whose **Material Domain** is **User Interface**, so effects made in the material editor,

@@ -35,8 +35,8 @@ body { font-size: 18dp; color: #ece6da; pointer-events: none; font-effect: shado
 /* The objective's marker, below the marks so that the strip's fade does not hide it at the ends. */
 #objective-marker { position: absolute; top: 19dp; width: 60dp; display: flex; flex-direction: column; align-items: center;
 	transition: opacity 0.2s; }
-#objective-marker .target { width: 11dp; height: 11dp; background-color: #ffb547; transform: rotate(45deg);
-	font-effect: none; box-shadow: 0 0 6dp #000000a0; }
+/* An SVG image, drawn at whatever size the screen needs. drop-shadow follows its shape. */
+#objective-marker .target { width: 14dp; height: 18dp; decorator: svg(ObjectiveMarker.svg); filter: drop-shadow(#000000a0 0 0 4dp); }
 #objective-marker .distance { margin-top: 5dp; font-family: Display; font-weight: normal; font-size: 17dp; letter-spacing: 1dp; color: #ffb547; }
 #objective-marker.off { opacity: 0.55; }
 #compass .needle { position: absolute; top: 0; left: 239dp; width: 2dp; height: 30dp; background-color: #ffb547; }

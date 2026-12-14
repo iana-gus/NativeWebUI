@@ -20,6 +20,8 @@ anyone can run again on their own computer.
 - **Blur, shadows and filters** add GPU passes for the area they cover. A large blur, such as `backdrop-filter: blur(20dp)` over
   the whole screen, costs most. The blur of the game behind a `backdrop-filter` runs every frame, even when the document does not
   change, since the game does. The benchmark does not measure GPU time; see [Measuring your own screens](#measuring-your-own-screens).
+- **SVG images** are drawn on the game thread's CPU when they appear or their element changes size. Avoid animating the width or
+  height of an SVG image; animate `transform: scale()` instead, which reuses the drawn texture.
 - **An animated material** (`decorator: material(... animated)`) makes Slate draw the material into its texture every frame, and
   the document be recorded and drawn again, as an animation does. A material that is not animated costs nothing after it is
   drawn once.

@@ -1461,6 +1461,49 @@ bool FNativeWebUIMaterialTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISvgTest, "NativeWebUI.Svg",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUISvgTest::RunTest(const FString&)
+{
+	// A red disc with a white ring inside, on a transparent square, 10 units wide.
+	const TCHAR* Disc = TEXT("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='5' fill='#ff0000'/>")
+		TEXT("<circle cx='5' cy='5' r='2' fill='none' stroke='#ffffff' stroke-width='1'/></svg>");
+	FFileHelper::SaveStringToFile(Disc, *(FPaths::ProjectSavedDir() / TEXT("NativeWebUI/Disc.svg")));
+
+	AddExpectedMessage(TEXT("Could not load SVG file"), EAutomationExpectedMessageFlags::Contains, 0);
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #0000ff; }
+		svg, div { position: absolute; top: 20px; width: 100px; height: 100px; }
+		#tinted { left: 240px; decorator: svg(../Saved/NativeWebUI/Disc.svg); image-color: #00ff00; }
+		</style></head><body>
+		<svg src="../Saved/NativeWebUI/Disc.svg" style="left: 20px"/>
+		<svg style="left: 130px" viewBox="0 0 10 10"><rect x="0" y="0" width="5" height="10" fill="#ffff00"/></svg>
+		<div id="tinted"/>
+		<svg src="../Saved/NativeWebUI/NoSuchFile.svg" style="left: 20px; top: 130px; height: 50px"/>
+		<svg style="left: 130px; top: 130px; width: 200px; height: 60px" viewBox="0 0 200 60">
+			<text x="0" y="50" font-family="Some Font" font-size="50" fill="#ffffff">HHHH</text></svg>
+		</body></rml>)"));
+	const FScreenshot Screenshot(*this, Widget, TEXT("Svg.png"));
+
+	Screenshot.Expect(TEXT("A file fills its element"), 70, 30, FColor::Red);
+	Screenshot.Expect(TEXT("Its transparent corner shows the background"), 23, 23, FColor::Blue);
+	Screenshot.Expect(TEXT("The ring is drawn at the element's size"), 70, 50, FColor::White, 10);
+	Screenshot.Expect(TEXT("Inside the ring"), 70, 70, FColor::Red);
+	Screenshot.Expect(TEXT("Inline SVG"), 150, 70, FColor::Yellow);
+	Screenshot.Expect(TEXT("Inline SVG, the part it leaves empty"), 210, 70, FColor::Blue);
+	Screenshot.Expect(TEXT("image-color tints the decorator"), 290, 30, FColor(0, 0, 0), 3);
+	Screenshot.Expect(TEXT("and white becomes the tint"), 290, 50, FColor::Green, 10);
+	Screenshot.Expect(TEXT("A missing file draws nothing"), 40, 150, FColor::Blue);
+	int32 TextPixels = 0;
+	for (int32 X = 130; X < 330; ++X)
+	{
+		TextPixels += Screenshot.Get(X, 160).R > 200;
+	}
+	TestTrue(FString::Printf(TEXT("Text is drawn with the built-in font (%d pixels)"), TextPixels), TextPixels > 10);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIInspectorTest, "NativeWebUI.Inspector",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FNativeWebUIInspectorTest::RunTest(const FString&)
