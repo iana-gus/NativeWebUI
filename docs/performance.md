@@ -13,6 +13,10 @@ anyone can run again on their own computer.
   may change it: a value, input, a script, an element changed from Blueprint, a new size, or an animation. Otherwise Slate shows
   the finished texture again. In the benchmark, a HUD of about 750 elements that does not change costs about 0.02 ms of the game
   thread per frame, and a list of 1,000 rows about 0.06 ms. Moving the mouse only counts when it moves onto another element.
+- **A change lays out the whole document again.** RmlUi, which lays out documents, has no way to lay out only the part that
+  changed, and fixed sizes do not help: in the benchmark, layout is about two thirds of the update when values change. A number
+  that changes every frame therefore costs more in a large document than in a small one. Something that changes every frame, such
+  as a timer, can be shown in a small widget of its own, so that the rest of the HUD is only laid out when it changes.
 - **Anything that moves is drawn every frame**: animations, transitions, a value that changes every frame, or a blinking text
   cursor. Recording takes about 0.1 ms of the game thread for a few hundred elements, and preparing the GPU work about 0.15 ms of
   the render thread. Avoid endless animations on screens that are always visible.
@@ -81,13 +85,13 @@ A packaged Development game made with Unreal Engine 5.8.4, on Windows with D3D12
 
 | Scene | Game (median) | Game (99th percentile) | Update | Paint | Render thread | Start |
 |---|---|---|---|---|---|---|
-| `static` | 0.021 | 0.13 | 0.019 | 0.002 | 0 | 5.5 |
-| `markup-2` | 0.23 | 0.27 | 0.14 | 0.090 | 0.15 | 1.3 |
-| `markup-50` | 0.34 | 0.47 | 0.22 | 0.12 | 0.15 | 1.1 |
-| `react-2` | 0.52 | 0.73 | 0.41 | 0.11 | 0.17 | 13.0 |
-| `react-50` | 3.0 | 3.8 | 2.9 | 0.14 | 0.16 | 12.1 |
-| `list` | 0.063 | 0.089 | 0.061 | 0.001 | 0 | 20.0 |
-| `effects` | 0.053 | 0.14 | 0.014 | 0.039 | 0.14 | 0.8 |
+| `static` | 0.021 | 0.057 | 0.019 | 0.002 | 0 | 4.7 |
+| `markup-2` | 0.23 | 0.29 | 0.14 | 0.093 | 0.16 | 1.5 |
+| `markup-50` | 0.34 | 0.42 | 0.22 | 0.12 | 0.15 | 1.1 |
+| `react-2` | 0.51 | 0.67 | 0.40 | 0.11 | 0.16 | 12.7 |
+| `react-50` | 2.8 | 3.4 | 2.7 | 0.14 | 0.16 | 12.0 |
+| `list` | 0.064 | 0.10 | 0.063 | 0.001 | 0 | 20.9 |
+| `effects` | 0.058 | 0.10 | 0.014 | 0.044 | 0.16 | 0.5 |
 
 ### Changing the benchmark
 

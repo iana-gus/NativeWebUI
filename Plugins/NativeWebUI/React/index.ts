@@ -210,7 +210,11 @@ export function render(node: ReactNode, id: string) {
 	ui.document.addEventListener("languagechange", () => update(isValidElement(node) ? cloneElement(node) : node));
 }
 
-const values = new Map<string, { json: string | null; value: unknown }>();
+/**
+ * Values read since they last changed. React reads a value several times for each render, so reading the game's copy only after it
+ * changes saves converting it to JSON each time.
+ */
+const values = new Map<string, { json: string | null; value: unknown; current: boolean }>();
 /** The components to tell when a value changes, by its name. */
 const subscribers = new Map<string, Set<() => void>>();
 /** One subscribe function for each name, so that React does not subscribe again on every render. */
@@ -218,7 +222,13 @@ const subscribeFunctions = new Map<string, (callback: () => void) => () => void>
 
 ui.document.addEventListener("valuechange", event => {
 	// Without names, any value may have changed.
-	const names: string[] = typeof event.names === "string" ? JSON.parse(event.names) : [...subscribers.keys()];
+	const names: string[] = typeof event.names === "string" ? JSON.parse(event.names) : [...new Set([...subscribers.keys(), ...values.keys()])];
+	for (const name of names) {
+		const entry = values.get(name);
+		if (entry) {
+			entry.current = false;
+		}
+	}
 	for (const name of names) {
 		subscribers.get(name)?.forEach(notify => notify());
 	}
@@ -243,12 +253,16 @@ function getSubscribe(name: string) {
 
 /** Returns the same object until the value changes, as React requires. */
 function readValue(name: string) {
-	const json = ui.getValue(name);
 	let entry = values.get(name);
+	if (entry?.current) {
+		return entry.value;
+	}
+	const json = ui.getValue(name);
 	if (!entry || entry.json !== json) {
-		entry = { json, value: json === null ? null : JSON.parse(json, removeSpacesFromNames)[0] };
+		entry = { json, value: json === null ? null : JSON.parse(json, removeSpacesFromNames)[0], current: true };
 		values.set(name, entry);
 	}
+	entry.current = true;
 	return entry.value;
 }
 
