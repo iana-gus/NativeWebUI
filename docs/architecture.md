@@ -47,6 +47,10 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
   vertices, be added to the hash. `NativeWebUI.RecordEveryFrame 1` turns the skipping off to check for a missed change.
 - **Documents are drawn in premultiplied sRGB.** Browsers blend in sRGB. The finished texture has straight alpha, as Slate expects.
 - **Shaders have their own module.** Unreal needs it before the engine starts, which is too early for the rest of the plugin.
+- **`backdrop-filter: blur()` also blurs the game, with Slate's own background blur.** RmlUi only sees the document, so when the
+  renderer records, it lists the elements whose backdrop filter blurs, and every paint adds a Slate post-process blur for each
+  one below the document's texture. The blur reads whatever Slate drew before the widget, so it needs no access to the game's
+  scene. Slate rounds its corners in the downsampled texture, so the radius is divided by the downsampling.
 - **Box shadows are corrected while recording.** RmlUi clips a shadow before blurring it, which leaves it too faint.
 - **QuickJS-ng is the JavaScript engine.** It is small and needs no JIT, which consoles and iOS forbid. Animations
   should therefore run in stylesheets rather than JavaScript.

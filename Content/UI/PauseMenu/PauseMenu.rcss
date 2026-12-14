@@ -6,8 +6,9 @@
 body { font-size: 20dp; color: #ece6da; }
 #app, #menu { width: 100%; height: 100%; }
 
-/* The game stays visible, darkest behind the menu on the left. */
-#menu { position: relative; decorator: linear-gradient(to right, #05070cf0 0%, #05070cd0 38%, #05070c70 75%, #05070c40 100%); }
+/* The game stays visible but blurred, darkest behind the menu on the left. */
+#menu { position: relative; decorator: linear-gradient(to right, #05070cf0 0%, #05070cd0 38%, #05070c70 75%, #05070c40 100%);
+	backdrop-filter: blur(8dp); }
 
 /* The menu is a column on the left. */
 #panel {

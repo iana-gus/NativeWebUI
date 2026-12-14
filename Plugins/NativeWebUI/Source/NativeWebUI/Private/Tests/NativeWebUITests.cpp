@@ -40,6 +40,7 @@
 #include "Widgets/Colors/SColorBlock.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SOverlay.h"
@@ -1365,6 +1366,48 @@ bool FNativeWebUIFiltersTest::RunTest(const FString&)
 
 #if WITH_NATIVEWEBUI_INSPECTOR
 /** The inspector finds elements under the mouse, even in a HUD that ignores it, shows where styles come from, changes them and values, and keeps the log. */
+/** A backdrop blur also blurs what Slate drew behind the widget, such as the game, inside the element's rounded border box. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIBackdropBlurTest, "NativeWebUI.BackdropBlur",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIBackdropBlurTest::RunTest(const FString&)
+{
+	// Black and white stripes 10 pixels wide, starting with black.
+	TSharedRef<SHorizontalBox> Stripes = SNew(SHorizontalBox);
+	for (int32 Index = 0; Index < 40; ++Index)
+	{
+		Stripes->AddSlot().AutoWidth()
+		[
+			SNew(SBox).WidthOverride(10)[SNew(SColorBlock).Color(Index % 2 ? FLinearColor::White : FLinearColor::Black)]
+		];
+	}
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; }
+		div { position: absolute; backdrop-filter: blur(6px); }
+		#glass { left: 100px; top: 50px; width: 200px; height: 100px; border-radius: 30px; }
+		#hidden { left: 0px; top: 150px; width: 60px; height: 50px; visibility: hidden; }
+		#transparent { left: 330px; top: 150px; width: 60px; height: 50px; opacity: 0; }
+		</style></head><body><div id="glass"/><div id="hidden"/><div id="transparent"/></body></rml>)"));
+	const FScreenshot Screenshot(*this, SNew(SOverlay) + SOverlay::Slot()[Stripes] + SOverlay::Slot()[Widget], TEXT("BackdropBlur.png"));
+
+	Screenshot.Expect(TEXT("Sharp outside the element"), 25, 100, FColor::Black);
+	Screenshot.Expect(TEXT("Sharp outside the element"), 35, 100, FColor::White);
+	Screenshot.Expect(TEXT("Sharp outside the rounded corner"), 102, 52, FColor::Black);
+	// 30 pixels down the left edge, the corner has ended and the blur starts at the edge; a larger radius would still be sharp there.
+	TestTrue(TEXT("The corner has its radius"), FMath::Abs(Screenshot.Get(102, 82).R - 0) > 20);
+	Screenshot.Expect(TEXT("Sharp under a hidden element"), 15, 175, FColor::White);
+	Screenshot.Expect(TEXT("Sharp under a transparent element"), 355, 175, FColor::White);
+	int32 Darkest = 255;
+	int32 Brightest = 0;
+	for (int32 X = 160; X < 240; ++X)
+	{
+		Darkest = FMath::Min<int32>(Darkest, Screenshot.Get(X, 100).R);
+		Brightest = FMath::Max<int32>(Brightest, Screenshot.Get(X, 100).R);
+	}
+	TestTrue(FString::Printf(TEXT("Blurred inside the element (from %d to %d)"), Darkest, Brightest), Darkest > 40 && Brightest < 215);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIInspectorTest, "NativeWebUI.Inspector",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FNativeWebUIInspectorTest::RunTest(const FString&)

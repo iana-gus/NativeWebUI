@@ -85,7 +85,11 @@ button, input, select { pointer-events: auto; }
 
 - `#rrggbbaa` sets the transparency with its last two digits.
 - `conic-gradient` and the `repeating-` gradients work too. A gradient can have 16 colours.
-- `backdrop-filter` changes the parts of the same document behind the element, not the game.
+- `backdrop-filter: blur()` blurs everything behind the element: the parts of the same document, and the game and other widgets
+  behind the widget. Its other filters, such as `grayscale()`, only change the parts of the same document. The blur follows the
+  element's `border-radius` and fades with its `opacity`. A rotated or scaled element blurs the rectangle around it.
+- Blurring the game needs Slate to draw the widget on the screen, on a platform that can read back what it has drawn, as desktop
+  PCs and consoles can. Elsewhere, and when Unreal draws the widget into a texture, only the document is blurred.
 - An element with a shadow can be at most about 4000 pixels wide or high.
 
 Variables keep colours in one place:

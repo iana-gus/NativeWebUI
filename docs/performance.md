@@ -18,7 +18,8 @@ anyone can run again on their own computer.
   the render thread. Avoid endless animations on screens that are always visible.
 - **Each widget has a texture as large as itself.** A full-screen widget at 4K holds about 33 MB.
 - **Blur, shadows and filters** add GPU passes for the area they cover. A large blur, such as `backdrop-filter: blur(20dp)` over
-  the whole screen, costs most. The benchmark does not measure GPU time; see [Measuring your own screens](#measuring-your-own-screens).
+  the whole screen, costs most. The blur of the game behind a `backdrop-filter` runs every frame, even when the document does not
+  change, since the game does. The benchmark does not measure GPU time; see [Measuring your own screens](#measuring-your-own-screens).
 - **Each document with React** takes about 8 to 15 ms and 1.4 MB to start on a desktop PC. Plain markup needs no JavaScript engine
   at all, and starts in 1 to 3 ms. Keep long-lived screens loaded rather than creating them again.
 - **Scripts run on the game thread.** Heavy work in a script delays the frame. One that runs longer than the script time limit, 1

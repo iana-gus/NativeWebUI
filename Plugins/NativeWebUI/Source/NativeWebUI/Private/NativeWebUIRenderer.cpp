@@ -17,6 +17,7 @@
 #include "ProfilingDebugging/ScopedTimers.h"
 #include "RenderGraphBuilder.h"
 #include "Rendering/DrawElements.h"
+#include "RmlUi/Core/StyleSheetTypes.h"
 #include "RenderingThread.h"
 #include "Styling/SlateBrush.h"
 #include "TextureResource.h"
@@ -56,6 +57,131 @@ struct FNativeWebUIRenderer::FTexture
 	bool bIsAsset = false;
 };
 
+namespace
+{
+	/**
+	 * An element whose backdrop-filter blurs. RmlUi blurs the document behind it; Slate blurs what was drawn behind the widget, such
+	 * as the game. Positions are in the document's pixels.
+	 */
+	struct FBackdropBlur
+	{
+		FBox2f Box;
+		/** Top left, top right, bottom right, bottom left. Zero for a transformed element, which is blurred in its bounding box. */
+		FVector4f CornerRadius;
+		/** What the element is clipped to by its ancestors, or Box. */
+		FBox2f Clip;
+		float Sigma = 0.0f;
+	};
+
+	/** The combined standard deviation of an element's backdrop blurs. Other backdrop filters only change the document. */
+	float GetBackdropSigma(Rml::Element& Element)
+	{
+		const Rml::Property* Property = Element.GetProperty(Rml::PropertyId::BackdropFilter);
+		const Rml::FiltersPtr Filters = Property && Property->unit == Rml::Unit::FILTER ? Property->Get<Rml::FiltersPtr>() : nullptr;
+		if (!Filters)
+		{
+			return 0.0f;
+		}
+		float Variance = 0.0f;
+		for (const Rml::FilterDeclaration& Filter : Filters->list)
+		{
+			if (Filter.type != "blur")
+			{
+				continue;
+			}
+			for (const auto& [Id, Value] : Filter.properties.GetProperties())
+			{
+				if (Rml::Any(Value.unit & Rml::Unit::LENGTH))
+				{
+					Variance += FMath::Square(Element.ResolveLength(Value.GetNumericValue()));
+				}
+			}
+		}
+		return FMath::Sqrt(Variance);
+	}
+
+	/** Opacity is applied to the blur's strength, as Slate's background blur does, so that a panel fading in blurs gradually. */
+	void FindBackdropBlurs(Rml::Element& Element, float Opacity, TArray<FBackdropBlur>& OutBlurs)
+	{
+		const Rml::ComputedValues& Computed = Element.GetComputedValues();
+		Opacity *= Computed.opacity();
+		if (!Element.IsVisible() || Opacity <= 0.0f)
+		{
+			return;
+		}
+		Rml::Rectanglef Bounds;
+		if (Computed.has_backdrop_filter() && Rml::ElementUtilities::GetBoundingBox(Bounds, &Element, Rml::BoxArea::Border))
+		{
+			FBackdropBlur Blur;
+			Blur.Sigma = GetBackdropSigma(Element) * Opacity;
+			Blur.Box = FBox2f(FVector2f(Bounds.Left(), Bounds.Top()), FVector2f(Bounds.Right(), Bounds.Bottom()));
+			const Rml::Vector2f Size = Element.GetBox().GetSize(Rml::BoxArea::Border);
+			if (FMath::IsNearlyEqual(Bounds.Width(), Size.x, 0.5f) && FMath::IsNearlyEqual(Bounds.Height(), Size.y, 0.5f))
+			{
+				const Rml::CornerSizes Radius = Computed.border_radius();
+				Blur.CornerRadius = FVector4f(Radius[0], Radius[1], Radius[2], Radius[3]);
+			}
+			Rml::Rectanglei Clip;
+			Blur.Clip = Rml::ElementUtilities::GetClippingRegion(&Element, Clip)
+				? FBox2f(FVector2f(Clip.Left(), Clip.Top()), FVector2f(Clip.Right(), Clip.Bottom())).Overlap(Blur.Box)
+				: Blur.Box;
+			if (Blur.Sigma > 0.0f && Blur.Clip.GetArea() > 0.0f)
+			{
+				OutBlurs.Add(Blur);
+			}
+		}
+		for (int32 Index = 0; Index < Element.GetNumChildren(); ++Index)
+		{
+			FindBackdropBlurs(*Element.GetChild(Index), Opacity, OutBlurs);
+		}
+	}
+
+	/** Blurs what Slate drew behind a region, as SBackgroundBlur does. Sigma and positions are in window pixels. */
+	void MakeBackdropBlur(FSlateWindowElementList& OutElements, int32 LayerId, const FSlateRenderTransform& ToWindow, const FBackdropBlur& Blur,
+		float Sigma)
+	{
+		const auto Transform = [&ToWindow](const FBox2f& Box, TStaticArray<FVector2f, 4>& OutCorners)
+		{
+			OutCorners[0] = ToWindow.TransformPoint(Box.Min);
+			OutCorners[1] = ToWindow.TransformPoint(FVector2f(Box.Max.X, Box.Min.Y));
+			OutCorners[2] = ToWindow.TransformPoint(FVector2f(Box.Min.X, Box.Max.Y));
+			OutCorners[3] = ToWindow.TransformPoint(Box.Max);
+		};
+		TStaticArray<FVector2f, 4> Corners;
+		Transform(Blur.Box, Corners);
+		const FBox2f Bounds(Corners.GetData(), 4);
+
+		static const IConsoleVariable* MaxKernelSizeVariable = IConsoleManager::Get().FindConsoleVariable(TEXT("Slate.BackgroundBlurMaxKernelSize"));
+		static const IConsoleVariable* DownsampleVariable = IConsoleManager::Get().FindConsoleVariable(TEXT("Slate.BackgroundBlurDownsample"));
+		int32 KernelSize = FMath::RoundToInt32(Sigma * 3.0f);
+		int32 Downsample = 0;
+		if ((!DownsampleVariable || DownsampleVariable->GetInt() != 0) && KernelSize > 9)
+		{
+			Downsample = KernelSize >= 64 ? (KernelSize >= 96 ? 4 : 3) : 2;
+			KernelSize /= Downsample;
+		}
+		KernelSize = FMath::Clamp(KernelSize | 1, 3, MaxKernelSizeVariable ? MaxKernelSizeVariable->GetInt() : 255);
+		const FVector2f Size = Bounds.GetSize();
+		const int32 Width = Downsample > 0 ? FMath::DivideAndRoundUp(FMath::RoundToInt32(Size.X), Downsample) : FMath::RoundToInt32(Size.X);
+		const int32 Height = Downsample > 0 ? FMath::DivideAndRoundUp(FMath::RoundToInt32(Size.Y), Downsample) : FMath::RoundToInt32(Size.Y);
+		if (Width <= 0 || Height <= 0)
+		{
+			return;
+		}
+		const float Scale = ToWindow.TransformVector(FVector2f(1.0f, 0.0f)).Size();
+		const float Strength = FMath::Max(0.5f, Sigma) / FMath::Max(Downsample, 1);
+		// Slate rounds the corners in the downsampled texture.
+		const FVector4f CornerRadius = Blur.CornerRadius * Scale / FMath::Max(Downsample, 1);
+
+		TStaticArray<FVector2f, 4> ClipCorners;
+		Transform(Blur.Clip, ClipCorners);
+		OutElements.PushClip(FSlateClippingZone(ClipCorners[0], ClipCorners[1], ClipCorners[2], ClipCorners[3]));
+		FSlateDrawElement::MakePostProcessBlur(OutElements, LayerId, FPaintGeometry(Bounds.Min, Size, 1.0f),
+			FVector4f(KernelSize, Strength, Width, Height), Downsample, CornerRadius);
+		OutElements.PopClip();
+	}
+}
+
 struct FNativeWebUIRenderer::FTarget
 {
 	FTarget()
@@ -69,6 +195,9 @@ struct FNativeWebUIRenderer::FTarget
 	TStrongObjectPtr<UTextureRenderTarget2D> Texture;
 	FSlateBrush Brush;
 	uint64 DrawnHash = 0;
+
+	/** Found when the document is recorded, and drawn every frame, since the game behind it changes. */
+	TArray<FBackdropBlur> BackdropBlurs;
 
 	/** What the last recording was made with. */
 	FIntPoint RecordedSize = FIntPoint(-1, -1);
@@ -117,6 +246,11 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 		Context.Render();
 		Flush();
 		PaintedContext = nullptr;
+		Target->BackdropBlurs.Reset();
+		if (FPlatformMisc::SupportsBackbufferSampling())
+		{
+			FindBackdropBlurs(*Context.GetRootElement(), 1.0f, Target->BackdropBlurs);
+		}
 		Target->RecordedSize = Size;
 		Target->RecordedResource = Resource;
 		Target->RecordedResourceVersion = ResourceVersion;
@@ -163,14 +297,21 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	const FVector2f Origin(LocalToWindow.GetTranslation());
 	const FSlateRenderTransform PixelToWindow = Concatenate(FSlateRenderTransform(1.0f / Geometry.Scale),
 		FSlateRenderTransform(LocalToWindow.GetMatrix(), FVector2f(FMath::RoundToFloat(Origin.X), FMath::RoundToFloat(Origin.Y))));
+	// The blurs go on a layer below the document, which is drawn over them.
+	const float ToWindowScale = PixelToWindow.TransformVector(FVector2f(1.0f, 0.0f)).Size();
+	for (const FBackdropBlur& Blur : Target->BackdropBlurs)
+	{
+		MakeBackdropBlur(OutElements, LayerId + 1, PixelToWindow, Blur, Blur.Sigma * ToWindowScale * Tint.A);
+	}
+	const int32 DocumentLayer = Target->BackdropBlurs.IsEmpty() ? LayerId + 1 : LayerId + 2;
 	TArray<FSlateVertex> Corners;
 	for (const FVector2f Corner : { FVector2f(0, 0), FVector2f(1, 0), FVector2f(1, 1), FVector2f(0, 1) })
 	{
 		Corners.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(PixelToWindow, Corner * FVector2f(Size), Corner, Tint.ToFColorSRGB()));
 	}
 	FSlateDrawElement::MakeCustomVerts(
-		OutElements, LayerId + 1, Target->Brush.GetRenderingResource(), Corners, { 0, 1, 2, 0, 2, 3 }, nullptr, 0, 0, DrawEffects);
-	return LayerId + 1;
+		OutElements, DocumentLayer, Target->Brush.GetRenderingResource(), Corners, { 0, 1, 2, 0, 2, 3 }, nullptr, 0, 0, DrawEffects);
+	return DocumentLayer;
 }
 
 FNativeWebUIRenderStats FNativeWebUIRenderer::GetStats() const
