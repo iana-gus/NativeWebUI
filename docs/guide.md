@@ -412,7 +412,8 @@ The widget only receives keys while it has Unreal's keyboard focus: see [A menu]
 - Text fields receive typed characters, including from input methods for Chinese, Japanese and Korean.
 - These keys reach the document: arrows, Tab, Enter, Space, Escape, Backspace, Delete, Insert, Home, End, Page Up and Page Down.
   With Ctrl, A, C, V, X, Y and Z select, copy, paste, cut, redo and undo in text fields, using the system clipboard.
-- Other keys, such as letters outside text fields, F-keys and number keys, go to the game, as does any key the document does not use.
+- Other keys, such as letters outside text fields, F-keys and number keys, go to the game, as does any other key the document does
+  not use. An arrow key with nothing in its direction follows the widget's **Navigation** rules, as the [gamepad](#gamepad) does.
 
 ### Gamepad
 
@@ -435,6 +436,9 @@ To change which keys and buttons do what, map them to the actions in a mapping c
 Input** data asset that names it. Choose the asset in **Project Settings > Plugins > Native Web UI**, or on one widget. Its
 **Events** list makes other input actions send named events to the document. See
 [Choosing the keys and buttons](input.md#choosing-the-keys-and-buttons).
+
+In games that use CommonUI, the accept button reaches documents only with the **Native Web UI for CommonUI** plugin. See
+[Games that use CommonUI](input.md#games-that-use-commonui).
 
 ### On-screen keyboard
 

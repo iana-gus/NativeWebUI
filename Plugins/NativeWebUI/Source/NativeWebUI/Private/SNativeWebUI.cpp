@@ -829,7 +829,19 @@ FReply SNativeWebUI::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event
 	const UNativeWebUIInputSubsystem* Subsystem = View->GetInputSubsystem();
 	const ULocalPlayer* Player = Subsystem ? Subsystem->GetLocalPlayer() : nullptr;
 	const FString EventName = Config && !Event.IsRepeat() ? Config->GetEventName(Event.GetKey(), Player) : FString();
-	return !EventName.IsEmpty() && View->SendGameEvent(EventName) ? FReply::Handled() : FReply::Unhandled();
+	if (!EventName.IsEmpty() && View->SendGameEvent(EventName))
+	{
+		return FReply::Handled();
+	}
+	// As for any widget that can have focus, a key that navigates becomes Slate's navigation, which OnNavigation receives: the D-pad,
+	// and arrow keys the document did not use. Nothing else would do it when no parent can have focus, as in CommonUI's screens. The
+	// keys are those that decide Accept and Back above: in editor tools, Slate itself would use the editor's, not the widget's asset.
+	const EUINavigation Direction = View->GetNavigationConfig(Event)->GetNavigationDirectionFromKey(Event);
+	if (Direction != EUINavigation::Invalid)
+	{
+		return FReply::Handled().SetNavigation(Direction, Event.GetKey().IsGamepadKey() ? ENavigationGenesis::Controller : ENavigationGenesis::Keyboard);
+	}
+	return FReply::Unhandled();
 }
 
 FNavigationReply SNativeWebUI::OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event)

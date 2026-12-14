@@ -20,6 +20,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "NativeWebUICommonUI",
+			"Enabled": true
+		},
+		{
 			"Name": "ModelingToolsEditorMode",
 			"Enabled": true,
 			"TargetAllowList": [

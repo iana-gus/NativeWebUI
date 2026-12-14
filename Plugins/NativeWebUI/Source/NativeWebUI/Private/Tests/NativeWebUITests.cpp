@@ -35,8 +35,12 @@
 #include "NativeWebUIWidget.h"
 #include "SNativeWebUI.h"
 #include "SNativeWebUIInspector.h"
+#include "Types/NavigationMetaData.h"
 #include "Widgets/Colors/SColorBlock.h"
 #include "Widgets/Images/SImage.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SCompoundWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SWindow.h"
 
@@ -234,6 +238,129 @@ bool FNativeWebUINavigationTest::RunTest(const FString&)
 	return true;
 }
 
+namespace
+{
+	/**
+	 * Takes every key that reaches it and cannot have focus, as the game viewport does when the player controller receives keys, in
+	 * Game and UI mode or CommonUI's menu mode. Keys the document leaves go no further, so no widget above it, such as the window,
+	 * turns them into navigation.
+	 */
+	class SNativeWebUITestKeySink final : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SNativeWebUITestKeySink) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& InArgs) { ChildSlot[InArgs._Content.Widget]; }
+		virtual bool SupportsKeyboardFocus() const override { return false; }
+		virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent&) override { return FReply::Handled(); }
+		virtual FReply OnKeyUp(const FGeometry&, const FKeyEvent&) override { return FReply::Handled(); }
+	};
+}
+
+/**
+ * The D-pad moves the selection when no widget around the document can have focus, as with CommonUI's activatable widgets. Keys go
+ * through Slate, as a gamepad's do. At the document's edges, the D-pad and the arrow keys follow the widget's navigation rules.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISlateNavigationTest, "NativeWebUI.SlateNavigation",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUISlateNavigationTest::RunTest(const FString&)
+{
+	FString Clicked;
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI).OnElementClicked_Lambda([&](const FString& Id) { Clicked = Id; });
+	Widget->LoadMarkup(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+		<style>button { display: block; }</style></head><body>
+		<button id="first" autofocus="">First</button>
+		<button id="second">Second</button>
+		</body></rml>)"));
+	// The focus goes back here afterwards, so that later tests in a game still send keys to the game. The window never becomes the
+	// active one, which would take the focus.
+	const TSharedPtr<SWidget> FocusBefore = FSlateApplication::Get().GetUserFocusedWidget(0);
+	TSharedPtr<SButton> Below;
+	TSharedRef<SWindow> Window = SNew(SWindow)
+		.ClientSize(FVector2D(400, 240)).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false).FocusWhenFirstShown(false)
+		.ActivationPolicy(EWindowActivationPolicy::Never)
+		[
+			SNew(SNativeWebUITestKeySink)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().FillHeight(1.0f)[Widget]
+				+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Below, SButton)]
+			]
+		];
+	// As a UMG widget's Navigation setting does.
+	const TSharedRef<FNavigationMetaData> Rules = MakeShared<FNavigationMetaData>();
+	Rules->SetNavigationExplicit(EUINavigation::Down, Below);
+	Widget->AddMetadata(Rules);
+	FSlateApplication::Get().AddWindow(Window);
+	Widget->Tick(MakePageGeometry(), 0, 0);
+
+	const auto Press = [](const FKey& Key) {
+		const FKeyEvent Event(Key, FModifierKeysState(), 0, false, 0, 0);
+		FSlateApplication::Get().ProcessKeyDownEvent(Event);
+		FSlateApplication::Get().ProcessKeyUpEvent(Event);
+	};
+	FSlateApplication::Get().SetUserFocus(0, Widget);
+	if (TestTrue(TEXT("The document has focus"), Widget->HasUserFocus(0).IsSet()))
+	{
+		Press(EKeys::Gamepad_DPad_Down);
+		Press(EKeys::Virtual_Gamepad_Accept.GetVirtualKey());
+		TestEqual(TEXT("The D-pad moves the selection"), Clicked, FString(TEXT("second")));
+
+		Press(EKeys::Gamepad_DPad_Down);
+		TestTrue(TEXT("Below the last element, the D-pad follows the navigation rules"), Below->HasUserFocus(0).IsSet());
+
+		FSlateApplication::Get().SetUserFocus(0, Widget);
+		Press(EKeys::Down);
+		TestTrue(TEXT("and so does an arrow key"), Below->HasUserFocus(0).IsSet());
+	}
+	FSlateApplication::Get().DestroyWindowImmediately(Window);
+	if (FocusBefore)
+	{
+		FSlateApplication::Get().SetUserFocus(0, FocusBefore);
+	}
+	return true;
+}
+
+/** A linked style sheet without rules, such as one that holds only a comment, loads without an error. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIEmptyStyleSheetTest, "NativeWebUI.EmptyStyleSheet",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIEmptyStyleSheetTest::RunTest(const FString&)
+{
+	// Errors in the log fail the test.
+	const FString ContentDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir());
+	const auto Load = [&](const FString& File) {
+		FString Link = FPaths::ConvertRelativePathToFull(File);
+		FPaths::MakePathRelativeTo(Link, *ContentDir);
+		TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+		Widget->LoadMarkup(FString::Printf(TEXT("<rml><head><link type=\"text/rcss\" href=\"%s\"/>"), *Link)
+			+ TEXT("<style>#box { display: block; width: 100px; height: 10px; }</style></head><body><div id=\"box\"/></body></rml>"));
+		Widget->Tick(MakePageGeometry(), 0, 0);
+		const TOptional<FBox2f> Bounds = Widget->GetElementBounds(TEXT("box"));
+		return Bounds ? Bounds->GetSize().X : 0.0f;
+	};
+
+	const FString Directory = FPaths::ProjectSavedDir() / TEXT("NativeWebUI");
+	const TPair<const TCHAR*, FFileHelper::EEncodingOptions> Sheets[] = {
+		{ TEXT(""), FFileHelper::EEncodingOptions::AutoDetect },
+		{ TEXT("/* Styles come later. */\n"), FFileHelper::EEncodingOptions::AutoDetect },
+		{ TEXT("\n  /* Saved with a byte order mark,\n over two lines. */  \n"), FFileHelper::EEncodingOptions::ForceUTF8 },
+	};
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Sheets); ++Index)
+	{
+		const FString File = Directory / FString::Printf(TEXT("Empty%d.rcss"), Index);
+		FFileHelper::SaveStringToFile(Sheets[Index].Key, *File, Sheets[Index].Value);
+		TestEqual(FString::Printf(TEXT("Sheet %d: the document's other styles apply"), Index), Load(File), 100.0f);
+		IFileManager::Get().Delete(*File);
+	}
+
+	AddExpectedMessagePlain(TEXT("Unable to open file"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	AddExpectedErrorPlain(TEXT("Failed to load style sheet"), EAutomationExpectedErrorFlags::Contains, 1);
+	Load(Directory / TEXT("Missing.rcss"));
+	return true;
+}
+
 /** A project setting and a widget property saved under their names before 0.2 are still read. */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISettingsTest, "NativeWebUI.Settings",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -348,7 +475,8 @@ bool FNativeWebUIInputConfigTest::RunTest(const FString&)
 		return Widget->OnNavigation(Geometry, FNavigationEvent(FModifierKeysState(), 0, Navigation, Genesis)).GetBoundaryRule();
 	};
 
-	TestFalse(TEXT("S is left to Slate, which navigates with it"), Press(EKeys::S, TEXT('S')));
+	const FReply FromS = Widget->OnKeyDown(Geometry, FKeyEvent(EKeys::S, FModifierKeysState(), 0, false, TEXT('S'), 0));
+	TestEqual(TEXT("S becomes Slate's navigation"), FromS.GetNavigationType(), EUINavigation::Down);
 	TestEqual(TEXT("Navigation from S moves the selection"), Navigate(EUINavigation::Down, ENavigationGenesis::Keyboard), EUINavigationRule::Stop);
 	TestTrue(TEXT("E accepts"), Press(EKeys::E, TEXT('E')));
 	TestEqual(TEXT("E clicks the selected button"), Clicked, FString(TEXT("second")));

@@ -1,7 +1,8 @@
 @echo off
 rem Packages the demo game and runs the tests in it: Build\TestPackaged.bat <engine folder>
 rem 1. Packages a Shipping game, which checks that the plugin compiles and cooks for players.
-rem 2. Packages a Development game and runs the plugin's and the demo's tests in it, from .pak and IoStore files.
+rem 2. Packages a Development game and runs the plugin's and the demo's tests in it, from .pak and IoStore files, and the demo's
+rem    again with CommonUI's game viewport client.
 rem Writes the games to Saved\PackageTest and the test logs to Saved\PackageTest\Logs. Close the editor first.
 setlocal
 cd /d "%~dp0.."
@@ -33,6 +34,12 @@ for %%T in (NativeWebUI NativeWebUIDemo) do (
 	findstr /c:"Result={Success}" "%Out%\Logs\%%T.log" > nul || set Failed=1
 	findstr /c:"Result={Fail}" "%Out%\Logs\%%T.log" && set Failed=1
 )
+rem Games that use CommonUI use its game viewport client, which the demo does not.
+echo Running NativeWebUIDemo and NativeWebUICommonUI tests with CommonUI's game viewport client...
+"%Game%" /Engine/Maps/Entry -windowed -ResX=1280 -ResY=720 -ini:Engine:[/Script/Engine.Engine]:GameViewportClientClassName=/Script/CommonUI.CommonGameViewportClient "-ExecCmds=Automation RunTests NativeWebUIDemo+NativeWebUICommonUI;Quit" -unattended -nosplash -log=CommonUI.log > nul 2>&1
+copy /y "%Out%\Development\Windows\NativeWebUI\Saved\Logs\CommonUI.log" "%Out%\Logs" > nul
+findstr /c:"Result={Success}" "%Out%\Logs\CommonUI.log" > nul || set Failed=1
+findstr /c:"Result={Fail}" "%Out%\Logs\CommonUI.log" && set Failed=1
 if %Failed%==1 (
 	echo Tests failed or did not run. See %Out%\Logs
 	exit /b 1

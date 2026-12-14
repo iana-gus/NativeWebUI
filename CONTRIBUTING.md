@@ -28,15 +28,19 @@ Close the editor before compiling.
 # Plugin tests: layout, input, scripts, rendering and the editor tools
 & "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" "-ExecCmds=Automation RunTests NativeWebUI;Quit" -unattended -nosplash -stdout
 
-# Demo tests: run the game and use its HUD and pause menu
-& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" /Engine/Maps/Entry -game -windowed -ResX=1280 -ResY=720 "-ExecCmds=Automation RunTests NativeWebUIDemo;Quit" -unattended -nosplash -stdout
+# Demo tests: run the game and use its HUD and pause menu, and the gamepad's accept button with CommonUI
+& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" /Engine/Maps/Entry -game -windowed -ResX=1280 -ResY=720 "-ExecCmds=Automation RunTests NativeWebUIDemo+NativeWebUICommonUI;Quit" -unattended -nosplash -stdout
+
+# The same with CommonUI's game viewport client, as games that use CommonUI have
+& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" /Engine/Maps/Entry -game -windowed -ResX=1280 -ResY=720 '-ini:Engine:[/Script/Engine.Engine]:GameViewportClientClassName=/Script/CommonUI.CommonGameViewportClient' "-ExecCmds=Automation RunTests NativeWebUIDemo+NativeWebUICommonUI;Quit" -unattended -nosplash -stdout
 ```
 
 Each test writes `Test Completed. Result={Success}` or `Result={Fail}` to the log, with the reason for each failure. Tests that
 compare pictures save them to `Saved/NativeWebUI`.
 
 After changes to packaging, file loading, fonts, or code that only builds outside the editor, also run the packaged test. It
-packages a Shipping game, then runs both groups of tests in a packaged Development game. It takes several minutes and writes its
+packages a Shipping game, then runs the tests in a packaged Development game, the demo's and CommonUI's with both game viewport
+clients. It takes several minutes and writes its
 logs to `Saved/PackageTest/Logs`.
 
 ```powershell

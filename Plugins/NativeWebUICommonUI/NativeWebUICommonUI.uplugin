@@ -1,0 +1,30 @@
+{
+	"FileVersion": 3,
+	"Version": 2,
+	"VersionName": "0.2.0",
+	"FriendlyName": "Native Web UI for CommonUI",
+	"Description": "Lets a Native Web UI page take the gamepad's accept button in games that use CommonUI.",
+	"Category": "UI",
+	"CreatedBy": "NativeWebUI contributors",
+	"EngineVersion": "5.8.0",
+	"EnabledByDefault": false,
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"Modules": [
+		{
+			"Name": "NativeWebUICommonUI",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "NativeWebUI",
+			"Enabled": true
+		},
+		{
+			"Name": "CommonUI",
+			"Enabled": true
+		}
+	]
+}

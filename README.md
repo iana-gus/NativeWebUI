@@ -37,6 +37,9 @@ the mouse, keyboard and gamepad.
 
 You need Visual Studio with the C++ tools to package a game, even from a Blueprint project, and to use the source instead of the zip.
 
+Games that use CommonUI also need the **Native Web UI for CommonUI** plugin, from its own zip, for the gamepad's accept button to
+reach documents. See [Games that use CommonUI](docs/input.md#games-that-use-commonui).
+
 You can also add a **Native Web UI** widget to an existing Widget Blueprint and pick its **Document Path**.
 
 ```html
@@ -186,7 +189,8 @@ Not supported yet: CSS grid, right-to-left languages such as Arabic and Hebrew, 
 
 ## Make a release
 
-Run `Build\Release.bat D:\UnrealEngine\UE_5.8`, with your own engine folder. It writes the zip to `Saved/Release`.
+Run `Build\Release.bat D:\UnrealEngine\UE_5.8`, with your own engine folder. It writes two zips to `Saved/Release`: the plugin, and
+Native Web UI for CommonUI.
 
 ## Contributing
 
@@ -197,5 +201,6 @@ describes what each release keeps working.
 
 MIT, see [LICENSE](LICENSE). The plugin includes [RmlUi](https://github.com/mikke89/RmlUi) and
 [QuickJS-ng](https://github.com/quickjs-ng/quickjs) (both MIT), and links the FreeType library and the Enhanced Input plugin that ship with Unreal Engine.
+Native Web UI for CommonUI links the CommonUI plugin, which also ships with Unreal Engine.
 Built scripts contain [React](https://github.com/facebook/react) (MIT). The build tools, esbuild (MIT) and TypeScript
 (Apache 2.0), are not shipped.

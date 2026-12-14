@@ -108,6 +108,35 @@ namespace
 		const double StartTime = FPlatformTime::Seconds();
 	};
 
+	/** True if a style sheet holds nothing but white space, comments and a UTF-8 byte order mark. */
+	bool IsBlankStyleSheet(const TArray<uint8>& Data)
+	{
+		int32 Index = Data.Num() >= 3 && Data[0] == 0xEF && Data[1] == 0xBB && Data[2] == 0xBF ? 3 : 0;
+		while (Index < Data.Num())
+		{
+			const uint8 Byte = Data[Index];
+			if (Byte == ' ' || Byte == '\t' || Byte == '\r' || Byte == '\n' || Byte == '\f')
+			{
+				++Index;
+			}
+			else if (Byte == '/' && Index + 1 < Data.Num() && Data[Index + 1] == '*')
+			{
+				// As in RmlUi, a comment that is not closed lasts to the end.
+				Index += 2;
+				while (Index < Data.Num() && !(Data[Index] == '*' && Index + 1 < Data.Num() && Data[Index + 1] == '/'))
+				{
+					++Index;
+				}
+				Index += 2;
+			}
+			else
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** Reads through Unreal's file system, so files inside .pak and IoStore containers work in packaged games. */
 	class FFileInterface final : public Rml::FileInterface
 	{
@@ -122,7 +151,18 @@ namespace
 		{
 			TUniquePtr<FOpenFile> File = MakeUnique<FOpenFile>();
 			const FString FileName = FNativeWebUIRuntime::ResolvePath(FromRml(Path));
-			return FFileHelper::LoadFileToArray(File->Data, *FileName) ? reinterpret_cast<Rml::FileHandle>(File.Release()) : 0;
+			if (!FFileHelper::LoadFileToArray(File->Data, *FileName))
+			{
+				return 0;
+			}
+			// RmlUi takes a style sheet without rules for one that failed to load, and logs an error for each document that links it.
+			// An empty rule without a selector makes it an empty sheet, which loads.
+			const FString Extension = FPaths::GetExtension(FileName);
+			if ((Extension == TEXT("rcss") || Extension == TEXT("css")) && IsBlankStyleSheet(File->Data))
+			{
+				File->Data = { '{', '}' };
+			}
+			return reinterpret_cast<Rml::FileHandle>(File.Release());
 		}
 
 		virtual void Close(Rml::FileHandle Handle) override { delete reinterpret_cast<FOpenFile*>(Handle); }

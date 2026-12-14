@@ -39,7 +39,9 @@ document can sit beside ordinary UMG widgets in one menu.
 
 Anything the document does not use continues as usual: to the widgets around it, in **On Key Down**, and then to the game. That
 includes clicks where there is no UI, **Back** when no script handles `cancel`, and buttons the document has no use for, such as
-the shoulder buttons, F-keys and letters outside text fields.
+the shoulder buttons, F-keys and letters outside text fields. Keys that navigate, such as the D-pad and the arrow keys, are the
+exception: the widget turns them into Slate's navigation, as every widget that can have focus does, so the **Navigation** rules
+above decide even when no widget around the document can have focus, as in CommonUI's screens.
 
 ### Escape in Play in Editor
 
@@ -257,6 +259,36 @@ rather than code.
 widget without navigation rules. To keep the selection inside, put it in a widget of your own whose `OnNavigation` returns
 `FNavigationReply::Stop()`.
 
+## Games that use CommonUI
+
+CommonUI turns the gamepad's accept button into a mouse click at the middle of the focused widget, so that a gamepad can press any
+button. For a document, the middle is rarely the selected element. The **Native Web UI for CommonUI** plugin leaves the button to a
+focused document, which clicks its selected element. Other widgets keep CommonUI's click, and an action bound to the button on the
+active CommonUI screen still comes first. Games without CommonUI do not need the plugin.
+
+1. Unpack the release's `NativeWebUICommonUI` zip into your project's `Plugins` folder, beside `NativeWebUI`. To use the latest
+   source instead, copy `Plugins/NativeWebUICommonUI` there.
+2. Turn on **Native Web UI for CommonUI** in **Edit > Plugins** and restart the editor. This also turns on CommonUI.
+
+CommonUI then uses the plugin's action router, `UNativeWebUIActionRouter`, in place of its own. If your game has its own router, a
+class derived from `UCommonUIActionRouterBase`, CommonUI uses that one instead and the plugin's stays out of the way; the log says
+so under `LogNativeWebUICommonUI`. Then either derive your router from `UNativeWebUIActionRouter`, or make the plugin's cursor in
+your router's `MakeAnalogCursor`:
+
+```cpp
+#include "NativeWebUIAnalogCursor.h"
+
+TSharedRef<FCommonAnalogCursor> UMyActionRouter::MakeAnalogCursor() const
+{
+	// With a cursor class of your own: TNativeWebUIAnalogCursor<FMyAnalogCursor>
+	return FCommonAnalogCursor::CreateAnalogCursor<TNativeWebUIAnalogCursor<>>(*this);
+}
+```
+
+Either way, add `NativeWebUICommonUI` to your module's dependencies in its `.Build.cs`.
+
+When the button is held or released, it goes where the press went, even if the press moved the focus to or from a document.
+
 ## Choosing the keys and buttons
 
 The keys come from **Enhanced Input**. A **Native Web UI Input** data asset names the input actions that accept, go back, move the
@@ -379,7 +411,7 @@ flowchart TD
 4. **The document responds.** RmlUi moves the selection to the nearest element with `nav: auto`, moves a selected slider, or clicks
    an element with `tab-index: auto`. A mouse press and release on the same element clicks it.
 5. **What the document did not use bubbles up** to the widgets around it, in **On Key Down**, and then to the game, as with any
-   widget.
+   widget. Keys that navigate do not: the widget turns them into navigation, which step 3 describes.
 
 ### Inside the document
 
@@ -421,9 +453,10 @@ flowchart TD
 |---|---|
 | No keys or gamepad buttons reach the document | The Native Web UI widget, not the Widget Blueprint, must be **In Widget to Focus** |
 | The gamepad does nothing until the mouse is used | Nothing is selected. Give the first button `autofocus` |
+| With CommonUI, the accept button clicks the wrong element or the middle of the menu | Turn on **Native Web UI for CommonUI**. See [Games that use CommonUI](#games-that-use-commonui) |
 | The D-pad or arrow keys move focus out of the menu | Set the Native Web UI widget's **Navigation** to **Stop** |
 | An element cannot be reached with the gamepad | Give it `tab-index: auto; nav: auto` in the stylesheet. `Base.rcss` gives it to buttons and form fields |
-| **On Key Down** does not see a button | The document used it. Only what the document does not use bubbles up |
+| **On Key Down** does not see a button | The document used it. Only what the document does not use bubbles up, and keys that navigate never do: they become navigation |
 | Input actions do not run while the menu is open | **UI Only** mode stops them. Add the action to the input asset's **Events** to send it to the document, or use **Game and UI**, with **Trigger when Paused** if the game is paused |
 | A script does not react to a key or button | Only the keys and navigation listed in [What the widget does](#what-the-widget-does) reach the document. Add an action for the others to the input asset's **Events**, or send them with **Send UI Event** |
 | Escape ends Play in Editor | Escape is the editor's **Stop** key. See [Escape in Play in Editor](#escape-in-play-in-editor) |

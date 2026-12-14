@@ -23,6 +23,7 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
 | `QuickJSLibrary` | `Plugins/NativeWebUI/Source/QuickJSLibrary` | Unmodified QuickJS-ng source |
 | `RmlUiLibrary` | `Plugins/NativeWebUI/Source/RmlUiLibrary` | Unmodified RmlUi source, compiled by Unreal's build tool |
 | `NativeWebUIContentBrowser` | `Plugins/NativeWebUI/Source/NativeWebUIContentBrowser` | Editor only: lists and creates markup, stylesheets, React components and scripts in the Content Browser, reloads them when saved, and creates Widget Blueprints from markup. Also adds the input asset chosen in Project Settings to the cook, which runs as a commandlet |
+| `UNativeWebUIActionRouter`, `TNativeWebUIAnalogCursor` | `Plugins/NativeWebUICommonUI` | Optional plugin for games that use CommonUI. CommonUI makes its action router in place of its own; the router's analog cursor leaves the gamepad's accept button to a focused document, instead of clicking the middle of the widget. The router steps aside for a game's own router, which can make the cursor itself |
 | `NativeWebUIDemo` | `Source/NativeWebUIDemo` | Demo game and its end-to-end test. Its pause key is the Enhanced Input action `Content/Input/IA_Pause` |
 
 ## Decisions
@@ -68,6 +69,9 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
   system of the plugin's own. The keys become Slate's navigation config, because Slate, not Enhanced Input, delivers keys to
   focused widgets, including in **UI Only** mode where input actions do not run. The actions' triggers and modifiers are therefore
   ignored. The UI's actions do not consume input, so they never hide a game mapping of the same key.
+- **CommonUI support is a separate plugin.** A module of the main plugin would make every game load CommonUI, and Unreal does
+  not look for a plugin inside another plugin's folder. The demo turns it on, so it is built and tested, but keeps Unreal's own game
+  viewport client; the tests run a second time with CommonUI's.
 - **The inspector is a Slate window, not RmlUi's debugger.** RmlUi's debugger draws inside the inspected context, so it would be
   confined to the widget's texture, cover the UI, and could not be clicked in a HUD that ignores the mouse. The Slate window works
   for widgets of any size, in the editor and in Development games. Its highlight is drawn by Slate over the widget, so the
