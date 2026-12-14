@@ -1,0 +1,89 @@
+<rml>
+<!-- README screenshot, drawn by NativeWebUI.Showcase. Data binding: the test sets gold, selected, stats and items, as a game would. -->
+<head>
+	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+	<link type="text/rcss" href="Showcase.rcss"/>
+	<style>
+		#shade { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; background-color: #05070ccc; }
+		#title { position: absolute; left: 48px; top: 36px; }
+		#gold { position: absolute; right: 48px; top: 52px; font-family: Display; font-size: 26px; color: #ffd27a; }
+		#gold .coin { display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 9px;
+			decorator: radial-gradient(circle at 35% 35%, #fff3c4, #ffb547 50%, #a06010); }
+
+		#character { position: absolute; left: 48px; top: 130px; width: 300px; }
+		.stat { margin-bottom: 16px; }
+		.stat .head { display: flex; justify-content: space-between; font-family: Display; font-size: 15px; letter-spacing: 2px;
+			text-transform: uppercase; color: #b8b0a2; }
+		.stat .head span.value { color: #ece6da; font-size: 18px; }
+		.stat .bar { height: 8px; margin-top: 6px; background-color: #ffffff18; }
+		.stat .fill { height: 100%; background-color: #46c08a; transition: width 0.3s cubic-out; }
+		.stat.low .fill { background-color: #e53935; }
+		.stat.low .value { color: #ff6b5e; }
+
+		#slots { position: absolute; left: 390px; top: 130px; width: 520px; display: flex; flex-wrap: wrap; gap: 10px; }
+		.slot { position: relative; width: 96px; height: 112px; box-sizing: border-box; padding: 8px; border: 1px #ffffff20; background-color: #ffffff0a;
+			border-radius: 6px; }
+		.slot .gem { width: 44px; height: 44px; margin: 4px auto 6px auto; transform: rotate(45deg); border-radius: 6px; }
+		.slot .name { font-size: 13px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.slot .count { position: absolute; right: 8px; top: 6px; font-family: Display; font-size: 14px; color: #ffffffb0; }
+		.slot.common .gem { decorator: linear-gradient(to bottom, #d8d8d8, #8a8a8a); }
+		.slot.rare .gem { decorator: linear-gradient(to bottom, #7fb2ff, #2f6fed); box-shadow: 0px 0px 14px #2f6fed90; }
+		.slot.epic .gem { decorator: linear-gradient(to bottom, #d59bff, #8a3ffc); box-shadow: 0px 0px 14px #8a3ffc90; }
+		.slot.legendary .gem { decorator: linear-gradient(to bottom, #ffe39a, #ff8a3d); box-shadow: 0px 0px 18px #ffb547b0; }
+		.slot.legendary { border-color: #ffb54780; }
+		.slot.broken { filter: grayscale(1) brightness(0.6); }
+		.slot.selected { border: 2px #ffb547; background-color: #ffb54718; }
+
+		#details { position: absolute; left: 940px; top: 130px; width: 292px; padding: 20px; box-sizing: border-box;
+			background-color: #10151fe6; border: 1px #ffffff18; border-radius: 8px; }
+		#details .rarity { font-family: Display; font-size: 14px; letter-spacing: 3px; text-transform: uppercase; }
+		#details .rarity.legendary { color: #ffb547; }
+		#details h2 { font-family: Display; font-weight: normal; font-size: 30px; margin: 4px 0 10px 0; }
+		#details p { font-family: Light; font-size: 16px; color: #ece6dad0; }
+		#details .line { display: flex; justify-content: space-between; margin-top: 10px; font-size: 15px; }
+		#details .line span.v { color: #ffd27a; }
+
+		#code { position: absolute; left: 48px; top: 420px; width: 1184px; padding: 14px 18px; box-sizing: border-box;
+			font-size: 14px; line-height: 1.7; color: #b8c4d8; background-color: #0b0f18e6; border-left: 3px #ffb547; }
+		#code .k { color: #ffb547; }
+	</style>
+</head>
+<body>
+	<div id="scene"/>
+	<div id="sun" class="light"/>
+	<div id="shade"/>
+
+	<div id="title"><div class="kicker">Data binding</div><h1>Inventory</h1></div>
+	<div id="gold"><span class="coin"/>{{gold}}</div>
+
+	<div id="character">
+		<div data-for="stat : stats" class="stat" data-class-low="stat.value &lt; stat.max / 4">
+			<div class="head"><span>{{stat.name}}</span><span class="value">{{stat.value}} / {{stat.max}}</span></div>
+			<div class="bar"><div class="fill" data-style-width="(stat.value / stat.max * 100) + '%'"/></div>
+		</div>
+	</div>
+
+	<div id="slots">
+		<div data-for="item, i : items" class="slot" data-class-common="item.rarity == 'common'" data-class-rare="item.rarity == 'rare'"
+			data-class-epic="item.rarity == 'epic'" data-class-legendary="item.rarity == 'legendary'" data-class-selected="i == selected" data-class-broken="item.durability == 0">
+			<div class="count" data-if="item.count > 1">×{{item.count}}</div>
+			<div class="gem"/>
+			<div class="name">{{item.name}}</div>
+		</div>
+	</div>
+
+	<div id="details" data-if="selected >= 0">
+		<div class="rarity" data-class-legendary="items[selected].rarity == 'legendary'">{{items[selected].rarity}}</div>
+		<h2>{{items[selected].name}}</h2>
+		<p>{{items[selected].description}}</p>
+		<div class="line"><span>Damage</span><span class="v">{{items[selected].damage}}</span></div>
+		<div class="line"><span>Durability</span><span class="v">{{items[selected].durability}}%</span></div>
+		<div class="line"><span>Value</span><span class="v">{{items[selected].price | format(0)}} gold</span></div>
+	</div>
+
+	<div id="code">
+		<span class="k">&lt;div data-for="item, i : items"</span> class="slot" data-class-legendary="item.rarity == 'legendary'" <span class="k">data-class-selected="i == selected"</span> data-class-broken="item.durability == 0"<span class="k">&gt;</span><br/>
+		Every value comes from the game: <span class="k">Set UI Value</span> with an array of structures, a number or text, or <span class="k">SetValue</span> with JSON in C++. Markup updates when they change, with no script.
+	</div>
+</body>
+</rml>

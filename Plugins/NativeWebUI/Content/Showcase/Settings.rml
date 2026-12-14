@@ -1,0 +1,81 @@
+<rml>
+<!-- README screenshot, drawn by NativeWebUI.Showcase. Form controls in a settings screen. -->
+<head>
+	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+	<link type="text/rcss" href="Showcase.rcss"/>
+	<style>
+		#panel { position: absolute; left: 0; top: 0; width: 620px; height: 720px; padding: 40px 48px; box-sizing: border-box;
+			decorator: linear-gradient(to right, #0a0e18f4, #0a0e18e0 80%, #0a0e1800); }
+		#tabs { display: flex; gap: 28px; margin: 22px 0 18px 0; border-bottom: 1px #ffffff18; }
+		.tab { padding-bottom: 10px; font-family: Display; font-size: 18px; letter-spacing: 3px; text-transform: uppercase; color: #8f887c; }
+		.tab.active { color: #ffffff; border-bottom: 2px #ffb547; }
+
+		.setting { display: flex; align-items: center; height: 52px; border-bottom: 1px #ffffff12; }
+		.setting.focused { background-color: #ffb54712; border-left: 3px #ffb547; padding-left: 10px; }
+		.label { flex: 1; font-family: Display; font-size: 16px; letter-spacing: 2px; text-transform: uppercase; color: #b8b0a2; }
+		.value { width: 48px; text-align: right; font-family: Light; font-size: 18px; }
+
+		input[type=range] { width: 200px; height: 24px; }
+		slidertrack { height: 24px; decorator: linear-gradient(to bottom, #ffffff00 44%, #ffffff40 44%, #ffffff40 56%, #ffffff00 56%); }
+		sliderprogress { height: 24px; decorator: linear-gradient(to bottom, #ffb54700 44%, #ffb547 44%, #ffb547 56%, #ffb54700 56%); }
+		sliderbar { width: 14px; height: 14px; margin-top: 5px; border-radius: 7px; background-color: #ece6da; box-shadow: 0px 0px 8px #ffb547; }
+
+		input[type=checkbox] { width: 44px; height: 24px; border-radius: 12px; background-color: #ffffff20; }
+		input[type=checkbox]:checked { background-color: #ffb547; }
+		.toggle { position: relative; width: 44px; height: 24px; margin-right: 48px; }
+		.knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 9px; background-color: #ece6da; pointer-events: none; }
+		.toggle.on .knob { left: 23px; }
+
+		.choices { display: flex; gap: 6px; margin-right: 48px; }
+		.choice { padding: 6px 12px; border-radius: 4px; font-size: 14px; background-color: #ffffff10; color: #b8b0a2; }
+		.choice.on { background-color: #ffb547; color: #10151f; }
+
+		select { width: 200px; height: 32px; margin-right: 48px; border-radius: 4px; background-color: #ffffff10; }
+		selectvalue { padding: 6px 10px; font-size: 15px; }
+		selectarrow { width: 24px; height: 32px; decorator: linear-gradient(to bottom, #ffb54700 45%, #ffb547 45%, #ffb547 55%, #ffb54700 55%); }
+
+		input[type=text] { box-sizing: border-box; width: 248px; height: 34px; padding: 6px 10px; font-family: Light; font-size: 17px;
+			border-bottom: 2px #ffb547; background-color: #ffffff10; }
+
+		progress { display: block; width: 248px; height: 8px; border-radius: 4px; background-color: #ffffff20; }
+		progress fill { border-radius: 4px; decorator: linear-gradient(to right, #46c08a, #9be15d); }
+
+		#buttons { display: flex; gap: 12px; margin-top: 26px; }
+		#buttons button { padding: 10px 22px; border-radius: 4px; font-family: Display; font-size: 16px; letter-spacing: 3px;
+			text-transform: uppercase; background-color: #ffffff14; }
+		#buttons button.primary { background-color: #ffb547; color: #10151f; }
+
+		#note { position: absolute; left: 740px; top: 470px; width: 480px; font-family: Light; font-size: 20px; color: #ffffffe0;
+			font-effect: shadow(0px 2px #00000090); }
+		#note b { font-family: Display; font-weight: normal; letter-spacing: 1px; color: #ffd27a; }
+	</style>
+</head>
+<body>
+	<div id="scene"/>
+	<div id="moon" class="light"/>
+	<div id="sun" class="light"/>
+	<div class="peak" style="left: 420px; top: 500px"/><div class="peak" style="left: 980px; top: 490px"/>
+	<div id="ridge"/>
+
+	<div id="panel">
+		<div class="kicker">Options</div>
+		<h1>Settings</h1>
+		<div id="tabs"><span class="tab">Gameplay</span><span class="tab active">Audio and video</span><span class="tab">Controls</span></div>
+
+		<div class="setting focused"><span class="label">Master volume</span><input type="range" min="0" max="100" value="80"/><span class="value">80</span></div>
+		<div class="setting"><span class="label">Music</span><input type="range" min="0" max="100" value="45"/><span class="value">45</span></div>
+		<div class="setting"><span class="label">Subtitles</span><div class="toggle on"><input type="checkbox" checked=""/><div class="knob"/></div></div>
+		<div class="setting"><span class="label">Quality</span>
+			<div class="choices"><span class="choice">Low</span><span class="choice">Medium</span><span class="choice on">High</span><span class="choice">Epic</span></div></div>
+		<div class="setting"><span class="label">Resolution</span>
+			<select><option value="1">1920 × 1080</option><option value="2">2560 × 1440</option><option value="3">3840 × 2160</option></select></div>
+		<div class="setting"><span class="label">Player name</span><input type="text" value="Wanderer" maxlength="20"/></div>
+		<div class="setting"><span class="label">Shader cache</span><progress value="0.68"/></div>
+
+		<div id="buttons"><button class="primary">Apply</button><button>Defaults</button><button>Back</button></div>
+	</div>
+
+	<div id="note">Sliders, checkboxes, drop-down lists, text fields with input methods, progress bars and buttons, all
+		reachable with the <b>mouse</b>, <b>keyboard</b>, <b>gamepad</b> and <b>touch</b>.</div>
+</body>
+</rml>

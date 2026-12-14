@@ -1,0 +1,106 @@
+<rml>
+<!-- README screenshot, drawn by NativeWebUI.Showcase. Gradients, shadows, corners, filters, masks, text effects, transforms and SVG, beside a frosted glass panel. -->
+<head>
+	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+	<link type="text/rcss" href="Showcase.rcss"/>
+	<style>
+		#title { position: absolute; left: 48px; top: 36px; }
+		#grid { position: absolute; left: 48px; top: 130px; width: 820px; display: flex; flex-wrap: wrap; gap: 20px; }
+		.tile { width: 185px; height: 160px; border-radius: 10px; padding: 14px; box-sizing: border-box;
+			background-color: #10151fd0; border: 1px #ffffff18; box-shadow: 0px 6px 18px #00000080; }
+		.swatch { width: 100%; height: 72px; border-radius: 6px; }
+		.name { font-family: Display; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; margin-top: 10px; }
+
+		#linear { decorator: linear-gradient(to right, #2f6fed, #8a3ffc, #ff4f8b); }
+		#radial { decorator: radial-gradient(circle at 30% 40%, #fff3c4, #ffb547 30%, #b3361a 70%, #3a0d05); }
+		#conic { width: 72px; margin-left: 50px; border-radius: 36px; decorator: conic-gradient(#ff4f8b, #ffb547, #46c08a, #2f6fed, #8a3ffc, #ff4f8b); }
+		#stripes { decorator: repeating-linear-gradient(45deg, #ffb547 0px, #ffb547 10px, #2a2016 10px, #2a2016 20px); }
+
+		#shadow-box { width: 120px; margin: 4px 0 0 18px; height: 62px; background-color: #2f6fed; border-radius: 12px;
+			box-shadow: 0px 0px 24px #2f6fedc0, 0px 8px 12px #000000c0; }
+		#rounded { display: flex; gap: 8px; }
+		#rounded div { flex: 1; height: 72px; background-color: #46c08a; }
+		#rounded .a { border-radius: 36px; }
+		#rounded .b { border-radius: 4px 24px 4px 24px; background-color: #ffb547; }
+		#rounded .c { border-radius: 12px; border: 3px #ffffff; background-color: #ff4f8b; }
+
+		#filters { display: flex; gap: 6px; }
+		#filters div { flex: 1; height: 72px; border-radius: 6px; decorator: linear-gradient(to bottom, #ffb547, #ff4f8b); }
+		#filters .gray { filter: grayscale(1); }
+		#filters .hue { filter: hue-rotate(150deg); }
+		#filters .blur { filter: blur(3px); }
+
+		#mask { decorator: linear-gradient(to right, #46c08a, #2f6fed); mask-image: linear-gradient(to right, #000000 30%, #00000000); }
+
+		.fx { font-family: Display; font-size: 30px; text-align: center; height: 72px; line-height: 72px; }
+		#outline { color: #ffffff; font-effect: outline(2px #ff4f8b); }
+		#glow { color: #ffffff; font-effect: glow(1px 8px #2f6fed); }
+
+		#transforms { height: 72px; position: relative; }
+		#transforms div { position: absolute; top: 14px; width: 44px; height: 44px; border-radius: 6px; background-color: #ffb547; }
+		#transforms .r { left: 8px; transform: rotate(30deg); }
+		#transforms .s { left: 64px; transform: scale(0.7); background-color: #46c08a; }
+		#transforms .p { left: 112px; transform: perspective(200px) rotateY(50deg); background-color: #2f6fed; }
+
+		#svg { height: 72px; display: flex; justify-content: space-around; align-items: center; }
+		svg { width: 48px; height: 48px; }
+
+		#glass { position: absolute; left: 900px; top: 130px; width: 330px; height: 520px; padding: 24px; box-sizing: border-box;
+			border-radius: 16px; background-color: #ffffff14; border: 1px #ffffff30; backdrop-filter: blur(14px);
+			box-shadow: 0px 12px 32px #00000060; }
+		#glass h2 { font-family: Display; font-weight: normal; font-size: 28px; letter-spacing: 1px; text-transform: uppercase; }
+		#glass p { font-family: Light; font-size: 18px; margin-top: 12px; color: #ece6dae0; }
+		#glass .stat { display: flex; justify-content: space-between; margin-top: 18px; font-family: Display; font-size: 16px;
+			letter-spacing: 2px; text-transform: uppercase; }
+		#glass .bar { height: 6px; margin-top: 6px; border-radius: 3px; background-color: #ffffff20; }
+		#glass .fill { height: 100%; border-radius: 3px; decorator: linear-gradient(to right, #ffb547, #ff4f8b); }
+		#glass button { display: block; margin-top: 34px; width: 100%; padding: 12px 0; border-radius: 8px; font-family: Display;
+			font-size: 18px; letter-spacing: 3px; text-transform: uppercase; color: #10151f;
+			decorator: linear-gradient(to right, #ffd27a, #ffb547); box-shadow: 0px 0px 20px #ffb54780; }
+	</style>
+</head>
+<body>
+	<div id="scene"/>
+	<div id="moon" class="light"/>
+	<div id="sun" class="light"/>
+	<div class="peak" style="left: 80px"/><div class="peak" style="left: 420px; top: 500px"/><div class="peak" style="left: 980px; top: 490px"/>
+	<div id="ridge"/>
+
+	<div id="title"><div class="kicker">Native Web UI</div><h1>Styles that game UI needs</h1></div>
+
+	<div id="grid">
+		<div class="tile"><div class="swatch" id="linear"/><div class="name">Linear gradient</div><div class="code">decorator: linear-gradient()</div></div>
+		<div class="tile"><div class="swatch" id="radial"/><div class="name">Radial gradient</div><div class="code">decorator: radial-gradient()</div></div>
+		<div class="tile"><div class="swatch" id="conic"/><div class="name">Conic gradient</div><div class="code">decorator: conic-gradient()</div></div>
+		<div class="tile"><div class="swatch" id="stripes"/><div class="name">Repeating</div><div class="code">repeating-linear-gradient()</div></div>
+		<div class="tile"><div id="shadow-box"/><div class="name">Shadows and glow</div><div class="code">box-shadow</div></div>
+		<div class="tile"><div id="rounded"><div class="a"/><div class="b"/><div class="c"/></div><div class="name">Corners</div><div class="code">border-radius, border</div></div>
+		<div class="tile"><div id="filters"><div/><div class="gray"/><div class="hue"/><div class="blur"/></div><div class="name">Filters</div><div class="code">filter: grayscale(), blur()</div></div>
+		<div class="tile"><div class="swatch" id="mask"/><div class="name">Masks</div><div class="code">mask-image</div></div>
+		<div class="tile"><div class="fx" id="outline">OUTLINE</div><div class="name">Text effects</div><div class="code">font-effect: outline()</div></div>
+		<div class="tile"><div class="fx" id="glow">GLOW</div><div class="name">Glowing text</div><div class="code">font-effect: glow()</div></div>
+		<div class="tile"><div id="transforms"><div class="r"/><div class="s"/><div class="p"/></div><div class="name">Transforms</div><div class="code">rotate, scale, perspective</div></div>
+		<div class="tile">
+			<div id="svg">
+				<svg viewBox="0 0 24 24"><path d="M12 2 L15 9 L22 9 L16.5 13.5 L18.5 21 L12 16.5 L5.5 21 L7.5 13.5 L2 9 L9 9 Z" fill="#ffb547"/></svg>
+				<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#46c08a" stroke-width="2.5"/><path d="M7 12.5 L10.5 16 L17 8.5" fill="none" stroke="#46c08a" stroke-width="2.5"/></svg>
+				<svg viewBox="0 0 24 24"><path d="M12 21 C5 15 2 11.5 2 8 A5 5 0 0 1 12 6 A5 5 0 0 1 22 8 C22 11.5 19 15 12 21 Z" fill="#ff4f8b"/></svg>
+			</div>
+			<div class="name">SVG images</div><div class="code">&lt;svg&gt; and decorator: svg()</div>
+		</div>
+	</div>
+
+	<div id="glass">
+		<div class="kicker">backdrop-filter: blur()</div>
+		<h2>Frosted glass</h2>
+		<p>Panels blur the game behind them, with rounded corners, translucent fills and soft shadows.</p>
+		<div class="stat"><span>Health</span><span>82</span></div>
+		<div class="bar"><div class="fill" style="width: 82%"/></div>
+		<div class="stat"><span>Shield</span><span>45</span></div>
+		<div class="bar"><div class="fill" style="width: 45%"/></div>
+		<div class="stat"><span>Stamina</span><span>100</span></div>
+		<div class="bar"><div class="fill" style="width: 100%"/></div>
+		<button>Continue</button>
+	</div>
+</body>
+</rml>

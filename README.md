@@ -9,13 +9,192 @@ any release may change the API; [compatibility](docs/compatibility.md) says what
 
 ![The demo's HUD, drawn by a React component over the game](docs/images/hud.jpg)
 
-![The demo's pause menu, which the keyboard, gamepad, mouse and touch can use](docs/images/pause-menu.png)
+- **No browser.** [RmlUi](https://github.com/mikke89/RmlUi) lays out the markup and
+  [QuickJS-ng](https://github.com/quickjs-ng/quickjs) runs the scripts, both compiled into the plugin. A screen of markup starts in 1 to 3 ms, and needs no JIT, which consoles and
+  iOS forbid.
+- **HTML and CSS skills carry over**: flexbox, gradients, shadows, rounded corners, blur, filters, masks, transforms, transitions,
+  animations and SVG.
+- **Gameplay data without code**: the game sets named values from Blueprint or C++, and markup shows them.
+- **React components** in TypeScript, with types checked as you save.
+- **Menus for every device**: mouse, keyboard, gamepad and touch, with keys from Enhanced Input, so players' key remapping applies.
+- **Part of Unreal**: an ordinary UMG widget, Unreal materials and textures in stylesheets, Unreal's translation tools, screens in
+  the world, and CommonUI.
+- **Editor tools**: Content Browser files, one-click Widget Blueprints, live reload, and an element inspector.
+- **Cheap when idle**: a screen that does not change costs about 0.02 ms per frame.
 
-This page gets you started. [Getting started](docs/getting-started/README.md) is a longer introduction in twelve chapters: how the
-system works, how to lay out a project, the ways to build a screen and move data, and what performs best. The
-[guide](docs/guide.md) covers everything the plugin can do, the [style guide](docs/styles.md) lists the stylesheet properties
-that work, [input](docs/input.md) explains how menus receive the mouse, keyboard and gamepad, and
-[performance](docs/performance.md) shows what screens cost.
+## Contents
+
+1. [Features](#features)
+2. [Try the demo](#try-the-demo)
+3. [Use it in a project](#use-it-in-a-project)
+4. [Documentation](#documentation)
+5. [What differs from a browser](#what-differs-from-a-browser)
+6. [Make a release](#make-a-release), [Contributing](#contributing), [Licence](#licence)
+
+## Features
+
+The screenshots below are drawn by the plugin. The HUD and pause menu are the demo's; the others are screens made for this page,
+in `Plugins/NativeWebUI/Content/Showcase`, which a test draws.
+
+### Styles that game interfaces need
+
+![A gallery of gradients, shadows, rounded corners, filters, masks, text effects, transforms and SVG icons beside a frosted glass panel](docs/images/styles.jpg)
+
+Stylesheets (`.rcss`) work like CSS for layout, colour and text:
+
+- **Layout:** flexbox, absolute positions, `gap`, `@media` rules for the widget's size, scrolling with styled scrollbars.
+- **Colour and depth:** linear, radial, conic and repeating gradients; box shadows and glows; rounded corners and borders;
+  translucency.
+- **Effects:** `filter` (blur, brightness, contrast, drop shadow, grayscale, hue, invert, saturate, sepia), `mask-image`, and
+  `backdrop-filter: blur()`, which blurs the game behind a panel with Slate's own blur.
+- **Text:** your own TrueType and OpenType fonts, outlines, glows and shadows, letter spacing, ellipsis.
+- **Movement:** transitions, `@keyframes` animations, 2D and 3D transforms.
+- **Images:** image files, Unreal textures with their compression and mipmaps, nine-slice frames, sprite sheets, and SVG images
+  that stay sharp at every size.
+- **Unreal materials:** `decorator: material(/Game/UI/M_Shimmer animated)` fills an element with a User Interface material, with
+  parameters set from markup, scripts or Blueprint. The demo's pause menu draws a sweeping light behind the selected button this
+  way.
+- **Sizes in `dp`**, which follow Unreal's DPI scaling, so a screen looks the same at 1080p and 4K.
+
+Gradients, shadows, blur, filters and smooth curved edges are drawn on the GPU by the plugin's own shaders. The
+[style guide](docs/styles.md) lists every property, with examples.
+
+### Gameplay data, with no script
+
+![An inventory: character stats with bars, a grid of items coloured by rarity, and the selected item's details, all from values the game set](docs/images/data-binding.jpg)
+
+The game sets named values with one Blueprint node, **Set UI Value**, which takes any variable: numbers, text, enumerations,
+structures, arrays and maps. Markup shows them, and updates when they change:
+
+```html
+<div class="stat" data-class-low="health < 25">
+	Health {{health | round}}
+	<div class="bar"><div class="fill" data-style-width="health + '%'"/></div>
+</div>
+
+<div data-for="item, i : items" class="slot" data-class-selected="i == selected" data-class-broken="item.durability == 0">
+	{{item.name}} ×{{item.count}}
+</div>
+
+<input type="range" min="0" max="100" data-value="volume"/>
+```
+
+| Markup | Does |
+|---|---|
+| `{{health}}`, `{{price \| format(2)}}`, `{{alive ? 'Alive' : 'Down'}}` | Shows values and expressions |
+| `data-if`, `data-visible` | Shows an element while an expression is true |
+| `data-class-low`, `data-style-width`, `data-attr-src` | Sets a class, a style or an attribute |
+| `data-for="item : items"` | Repeats an element for each item of a list |
+| `data-value`, `data-checked` | Lets the player change a value, which the game reads with **Get UI Value** |
+| `data-event-click="tab = 2"` | Changes values when something happens |
+
+Back to the game: clicks on elements with an id arrive in **On Element Clicked**, and scripts send named events with values to
+**On UI Event**. Blueprint and C++ can also change elements by id, and send events to the document. This runs in C++ inside RmlUi:
+a HUD of 50 rows whose values all change every frame costs about 0.34 ms. See [Showing game data](docs/guide.md#showing-game-data).
+
+### React components in TypeScript
+
+![The demo's pause menu, a React component, which the keyboard, gamepad, mouse and touch can use](docs/images/pause-menu.png)
+
+Screens with state of their own, such as menus with pages, inventories that sort, and dialogs, can be written as React components:
+
+```tsx
+import { render, sendEvent, useValue } from "native-web-ui";
+import { useState } from "react";
+
+function PauseMenu() {
+	const volume = useValue("volume", 100);          // Set by the game with Set UI Value.
+	const [page, setPage] = useState("main");
+	return page === "main"
+		? <div onCancel={() => sendEvent("resume")}>
+			<button autoFocus onClick={() => sendEvent("resume")}>{NSLOCTEXT("Menu", "Resume", "Resume")}</button>
+			<button onClick={() => setPage("settings")}>{NSLOCTEXT("Menu", "Settings", "Settings")}</button>
+		</div>
+		: <div onCancel={() => setPage("main")}>
+			<input type="range" min={0} max={100} value={volume} autoFocus
+				onChange={event => sendEvent("volume", Number(event.target.value))} />
+		</div>;
+}
+
+render(<PauseMenu />, "app");
+```
+
+- React's API: state, effects, context, memo, reducers, refs and custom hooks, rendered by Preact, which starts in half the time
+  of React and uses 1 MB of script memory.
+- `useValue` reads the game's values and renders again only the components that read a changed one; `sendEvent` reports to
+  the game.
+- Saving a component checks its types and builds it, in the editor. Mistakes appear in the Output Log, and the last working version
+  stays in use.
+- npm packages that do not need a browser work. Games run the built scripts, without Node.js.
+- Plain JavaScript works too, with a small API for elements, values, events and timers.
+
+Each document's scripts have their own engine, with a time limit, so an endless loop costs one long frame, and a memory limit.
+See [React components](docs/guide.md#react-components).
+
+### Menus for mouse, keyboard, gamepad and touch
+
+![A settings screen with tabs, sliders, a toggle, choice buttons, a drop-down list, a text field and a progress bar](docs/images/forms.jpg)
+
+- **Form controls:** buttons, sliders, checkboxes, radio buttons, drop-down lists, one-line and multi-line text fields, progress
+  bars, tabs and forms. All can be styled.
+- **Gamepad and keyboard:** the arrow keys, D-pad and left stick move between controls; the accept button clicks; the back button
+  sends `cancel`. `autofocus` chooses where a menu starts and `:focus-visible` styles the selection.
+- **Enhanced Input decides the keys.** A data asset names the input actions for accept, back and the four directions, so players'
+  key remapping applies to menus. Other actions, such as the shoulder buttons, can send named events to the document, even while
+  the menu blocks the game's input.
+- **Text input:** the system clipboard, undo, input methods for Chinese, Japanese and Korean, and the platform's on-screen keyboard
+  on consoles and phones.
+- **Touch:** taps click, drags scroll with a flick.
+- **CommonUI:** the optional **Native Web UI for CommonUI** plugin lets the gamepad's accept button reach the selected element.
+
+See [Input](docs/input.md).
+
+### Every language
+
+![The same menu text in English, Japanese, Chinese, Korean, Russian, Greek, Thai and Polish](docs/images/languages.jpg)
+
+Text is written as `NSLOCTEXT("Menu", "Resume", "Resume game")`, in markup and in components. Unreal's Localization Dashboard
+gathers it from the files, with no extra tools, and the screen follows the game's language while it runs: markup with translated
+text reloads, and components render again keeping their state. Characters a font lacks, such as Chinese, Japanese, Korean and
+Thai, come from Unreal's fallback fonts. See [Translation](docs/guide.md#translation).
+
+### Part of Unreal
+
+- **An ordinary UMG widget.** Put **Native Web UI** in any Widget Blueprint, beside other widgets, or use `SNativeWebUI` in
+  Slate code and editor tools.
+- **Screens in the world:** put the Widget Blueprint on a Widget Component, and point at it with a Widget Interaction Component.
+- **Assets in stylesheets:** textures, User Interface materials with live parameters, and fonts.
+- **C++ API** for values as JSON, element changes, events, element positions, and values kept apart from widgets.
+- **Packaged games** read files from `.pak` and IoStore containers; the plugin is tested in packaged games.
+
+### Editor tools
+
+![The inspector beside the inventory: the selected item is highlighted in the game, with its element tree, box, attributes and styles](docs/images/inspector.jpg)
+
+- **Content Browser:** markup, stylesheets, components and scripts are listed beside your assets, and **Web UI** in the
+  right-click menu creates them. Double-click to open one in your text editor.
+- **Create Widget Blueprint** turns a markup file into a Widget Blueprint in one click.
+- **Live reload:** saving a file updates every screen that uses it, in the designer and while playing. Values the game set are
+  kept.
+- **The inspector**, in the editor and in Development games, shows every widget's element tree, each element's box and attributes,
+  every style with the file, line and selector it comes from, the widget's values and its log. Pick an element by pointing at the
+  game, even in a HUD that ignores the mouse, and edit styles and values live.
+
+### Performance
+
+A document is only drawn again when something in it changes; otherwise Slate shows the texture from before. From the built-in
+benchmark in a packaged game on a desktop PC, in milliseconds of the game thread per frame:
+
+| Screen | Per frame | Start |
+|---|---|---|
+| A HUD of about 750 elements that does not change | 0.022 | 5.1 |
+| A list of 1,000 rows, not changing | 0.061 | 19.6 |
+| 50 rows in markup, all values changing every frame | 0.34 | 1.3 |
+| The same 50 rows as React components, 2 values changing every frame | 0.39 | 5.8 |
+| The same as components, all values changing every frame | 2.3 | 6.8 |
+
+`NativeWebUI.Benchmark` runs the benchmark on your own computer, and every step appears in Unreal Insights. See
+[Performance](docs/performance.md).
 
 ## Try the demo
 
@@ -27,6 +206,8 @@ that work, [input](docs/input.md) explains how menus receive the mouse, keyboard
 3. Press P, or the gamepad's menu button, for the pause menu in `Content/UI/PauseMenu`. Press it again to close the menu. The keys
    are Enhanced Input mappings in `Content/Input/IMC_Game`. Escape works too, but in Play in Editor it stops the game, so press
    Shift+Escape there.
+4. Open **Tools > Instrumentation > Debug > Native Web UI Inspector** to look inside both screens, and edit
+   `Content/UI/HUD/HUD.rcss` while the game runs to see live reload.
 
 ## Use it in a project
 
@@ -36,14 +217,7 @@ that work, [input](docs/input.md) explains how menus receive the mouse, keyboard
    plugin uses for menu keys.
 3. In the Content Browser, right-click in a folder and choose **Web UI > UI Markup**. Write something like the example below.
 4. Right-click the file and choose **Create Widget Blueprint**.
-5. Show it like any other widget, with **Create Widget** and **Add to Viewport**.
-
-You need Visual Studio with the C++ tools to package a game, even from a Blueprint project, and to use the source instead of the zip.
-
-Games that use CommonUI also need the **Native Web UI for CommonUI** plugin, from its own zip, for the gamepad's accept button to
-reach documents. See [Games that use CommonUI](docs/input.md#games-that-use-commonui).
-
-You can also add a **Native Web UI** widget to an existing Widget Blueprint and pick its **Document Path**.
+5. Show it like any other widget, with **Create Widget** and **Add to Viewport**, and set its values with **Set UI Value**.
 
 ```html
 <rml>
@@ -57,138 +231,42 @@ You can also add a **Native Web UI** widget to an existing Widget Blueprint and 
 </rml>
 ```
 
-To see a widget's elements, where each style comes from, and its values and log, open **Tools > Instrumentation > Debug > Native Web UI Inspector**, or run
-`NativeWebUI.Inspector` in a game's console. The [guide](docs/guide.md#inspecting-a-widget) explains it.
+- You need Visual Studio with the C++ tools to package a game, even from a Blueprint project, and to use the source instead of
+  the zip.
+- React components need [Node.js](https://nodejs.org) on the machines that change them. The first time you save one, the editor
+  offers to set React up.
+- To include your UI in a packaged game, add its folder to **Project Settings > Packaging > Additional Non-Asset Directories to
+  Package**.
+- Games that use CommonUI also need **Native Web UI for CommonUI**, from its own zip. See
+  [Games that use CommonUI](docs/input.md#games-that-use-commonui).
 
-Double-click a markup, stylesheet, component or script file to open it in your text editor. Saved changes show at once, even while
-playing in the editor. Values set by the game are kept; React components start over.
+[Getting started](docs/getting-started/README.md) goes from here step by step.
 
-### Show gameplay data
+## Documentation
 
-Write a name in the markup, then set it with the **Set UI Value** Blueprint node or `SetValue` in C++ (add the `Json` module). Everything that uses
-the name updates. Names are case-sensitive.
-
-| Markup | Result |
+| Page | For |
 |---|---|
-| `{{health}}` | Shows the value. `{{health \| round}}` rounds it |
-| `data-style-width="health + '%'"` | Sets a style |
-| `data-class-low="health < 25"` | Adds the class `low` while true |
-| `data-if="alive"` | Shows the element while true |
-| `<p data-for="item : items">{{item.name}}</p>` | Repeats for each item of an array, here an array of structures |
-| `<input type="text" data-value="player"/>` | Lets the player change the value. Read it with **Get UI Value** |
-| `<input type="checkbox" data-checked="ready"/>` | The same for a checkbox |
-
-Use member names without their spaces: `Item Name` becomes `item.itemName`. Set values used in styles in **On Initialized**,
-before the document loads, or RmlUi logs a warning about the missing value.
-
-Handle clicks with `OnElementClicked`. `SetElementText`, `SetElementClass` and `SetElementStyle` change one element by id.
-
-To include markup in a packaged game, add its folder to **Project Settings > Packaging > Additional Non-Asset Directories
-to Package**.
-
-### Use React
-
-React components appear inside an element of a markup file. To change or add some, install [Node.js](https://nodejs.org).
-
-1. In the Content Browser, right-click in a folder and choose **Web UI > React Component**. Name it `Hello` and write:
-
-   ```tsx
-   import { render } from "native-web-ui";
-   import { useState } from "react";
-
-   function Hello() {
-   	const [count, setCount] = useState(0);
-   	return <button onClick={() => setCount(count + 1)}>Clicked {count} times</button>;
-   }
-
-   render(<Hello />, "app");
-   ```
-
-2. Save it. The first time, the editor offers to set up React: choose **Set Up**. From then on it checks the types and writes
-   `Hello.js` beside the component. Mistakes appear as warnings in the Output Log, and the last working version stays in use.
-3. In the head of a markup file in the same folder, add `<script src="Hello.js"/>`. In its body, add `<div id="app"/>`.
-4. Press Play. Errors and `console.log` go to Unreal's Output Log.
-
-Compiling the project also builds the components. The setup adds `package.json`, `package-lock.json`, `tsconfig.json` and
-`node_modules` to the project folder. Keep `node_modules` out of version control. To build the components yourself, run
-`node Plugins/NativeWebUI/React/Build.mjs .` in the project folder. This works on Windows, macOS and Linux; only Windows has
-been tested.
-
-To exchange data with the game, import `useValue` and `sendEvent` from `native-web-ui`:
-
-```tsx
-function Health() {
-	const health = useValue("health", 100); // 100 until the game sets a value.
-	return <button onClick={() => sendEvent("heal", 25)}>Heal ({health})</button>;
-}
-```
-
-- `useValue` reads what **Set UI Value** or `SetValue` set, and updates the component when it changes.
-- `sendEvent` calls **On UI Event** on the Native Web UI widget. To read what was sent, use **Get UI Value** with the event's
-  name, here `heal`. Sending replaces any value with that name, so do not name an event after a value such as `health`.
-- Structure members lose their spaces when React reads them, as in markup. When sending a structure, write the member's exact
-  name: `sendEvent("buy", { "Item Name": "Sword" })`.
-
-For menus, which need the keyboard and gamepad as well as the mouse:
-
-- Add `autoFocus` to the control that should be selected first. Style the selected one with `:focus-visible`.
-- Arrow keys, the D-pad and the left stick move between buttons, and the gamepad's accept button clicks, as with Unreal's own
-  widgets. `Base.rcss` makes buttons and form fields selectable; give other elements `tab-index: auto; nav: auto`.
-- `onCancel` runs on Escape or the gamepad's back button.
-- These keys come from Enhanced Input, so the game's key remapping applies to menus too. A data asset names the input actions for
-  accept, back and moving the selection, with a mapping context of keys for them; the plugin's own asset has Unreal's usual keys.
-  Choose another in **Project Settings > Plugins > Native Web UI**, or on one widget.
-- The asset's **Events** list sends other input actions to the document, even while the menu blocks the game's input: a shoulder
-  button's action can send `nextTab`, handled with `onNextTab`. The game can also call **Send UI Event**.
-- Open the menu from an input action, show the mouse cursor and focus the widget. Set its navigation to **Stop**, or the arrow
-  keys can leave it. `Source/NativeWebUIDemo/NativeWebUIPauseMenu.cpp` shows how, and [input](docs/input.md) has the steps
-  with Blueprints only.
-
-For a script without React, choose **Web UI > UI Script** instead. Do not edit or create a `.js` file that has the same name as a
-component beside it: building the component replaces it.
-
-Style values need units, such as `style={{ width: "10dp" }}`. There is no `window`,
-`document` or `fetch`; `Plugins/NativeWebUI/React/native.d.ts` lists what scripts can use.
-
-### Translate text
-
-Write text as Unreal's C++ code does, with a namespace, a key and the text. It works in markup and in React components:
-
-```html
-<p>NSLOCTEXT("HUD", "Ammo", "Bullets: {{ammo}}")</p>
-```
-
-```tsx
-<button>{NSLOCTEXT("Menu", "Resume", "Resume")}</button>
-```
-
-1. Open **Tools > Localization Dashboard** and select the **Game** target.
-2. Under **Gather from Text Files**, add your UI folder, such as `Content/UI`, to the search directories, and `rml` and `tsx` to the
-   file extensions.
-3. Add your languages, then gather, translate and compile as usual.
-4. For packaged games, open **Project Settings > Packaging** and set **Languages to Package** and **Internationalization Support**.
-
-To switch language while playing, use the **Set Current Language** Blueprint node. Markup with translated text then loads again, which
-restarts its scripts and undoes changes made with `SetElementText` and similar functions. React in other documents keeps its
-state. Two things need care:
-
-- Call `NSLOCTEXT` inside a component. Text stored outside one, or in a component wrapped in `memo`, keeps the old language.
-- In markup, `NSLOCTEXT` only works between tags, not in attributes such as `placeholder`.
-
-Chinese, Japanese, Korean and Thai characters that a font lacks come from Unreal's fallback fonts.
+| [Getting started](docs/getting-started/README.md) | A twelve-chapter introduction: how the system works, how to lay out a project, the ways to build a screen and move data, and what performs best |
+| [Guide](docs/guide.md) | Every feature, with the full Blueprint, C++ and React reference |
+| [Styles](docs/styles.md) | The stylesheet properties that work, with examples, and the differences from CSS |
+| [Input](docs/input.md) | Focus, menus, keys and gamepad buttons, Enhanced Input and CommonUI |
+| [Performance](docs/performance.md) | What screens cost, the benchmark, and how to measure your own |
+| [Architecture](docs/architecture.md) | How the plugin works inside, and why |
+| [Compatibility](docs/compatibility.md) | What will stay stable, and how to upgrade |
 
 ## What differs from a browser
 
 Markup and styles follow RmlUi's [RML and RCSS](https://mikke89.github.io/RmlUiDoc/), which resemble HTML and CSS but are
-not the same. The [style guide](docs/styles.md) lists what works, with examples. The main differences:
+not the same. The [style guide](docs/styles.md) lists what works. The main differences:
 
 - Markup must be valid XML, so close every tag.
 - Use `dp` for sizes that follow Unreal's DPI scaling. `px` means physical pixels.
 - Link `Base.rcss` for familiar defaults; elements have no built-in styles.
 - Gradients and images are decorators: `decorator: linear-gradient(to right, #f00, #00f)`.
 - A `body` that fills the screen blocks game clicks unless it has `pointer-events: none`.
+- Scripts have no `window`, `document`, `fetch` or `localStorage`, and run in an interpreter, so animations belong in stylesheets.
 
-Not supported yet: CSS grid, right-to-left languages such as Arabic and Hebrew, and line breaks inside Thai sentences.
+Not supported yet: CSS grid, `calc()`, right-to-left languages such as Arabic and Hebrew, and line breaks inside Thai sentences.
 
 ## Make a release
 

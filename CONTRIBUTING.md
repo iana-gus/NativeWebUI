@@ -47,6 +47,27 @@ logs to `Saved/PackageTest/Logs`.
 Build\TestPackaged.bat $UE
 ```
 
+### The README's screenshots
+
+The plugin tests draw most of the README's screenshots. `NativeWebUI.Showcase` loads the screens in
+`Plugins/NativeWebUI/Content/Showcase` at 1280 by 720 pixels, sets the inventory's values as a game would, draws the inspector beside
+it, and saves the pictures to `Saved/NativeWebUI/Showcase`. To change a screenshot, edit its screen, run the test alone, and save
+the picture as a JPEG of about 90% quality over the one in `docs/images`:
+
+```powershell
+& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" "-ExecCmds=Automation RunTests NativeWebUI.Showcase;Quit" -unattended -nosplash -stdout
+```
+
+| Picture | Screen |
+|---|---|
+| `docs/images/styles.jpg` | `Styles.rml` |
+| `docs/images/data-binding.jpg` | `Inventory.rml` |
+| `docs/images/forms.jpg` | `Settings.rml` |
+| `docs/images/languages.jpg` | `Languages.rml` |
+| `docs/images/inspector.jpg` | `Inventory.rml` with the inspector |
+
+The HUD and pause menu pictures, `hud.jpg` and `pause-menu.png`, are screenshots of the demo while it runs.
+
 There is no automatic build or test run for pull requests yet: Unreal is too large for hosted runners, and a self-hosted runner
 would run pull requests' code on a maintainer's computer. Run the tests yourself and say in the pull request which ones you ran.
 Maintainers run the packaged test before each release.
