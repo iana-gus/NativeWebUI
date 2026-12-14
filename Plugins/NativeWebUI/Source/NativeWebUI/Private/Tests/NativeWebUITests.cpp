@@ -7,6 +7,9 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/Texture2D.h"
+#include "Materials/MaterialInterface.h"
+#include "Styling/SlateBrush.h"
+#include "Widgets/Images/SImage.h"
 #include "Framework/Application/NavigationConfig.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
@@ -1405,6 +1408,56 @@ bool FNativeWebUIBackdropBlurTest::RunTest(const FString&)
 		Brightest = FMath::Max<int32>(Brightest, Screenshot.Get(X, 100).R);
 	}
 	TestTrue(FString::Printf(TEXT("Blurred inside the element (from %d to %d)"), Darkest, Brightest), Darkest > 40 && Brightest < 215);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIMaterialTest, "NativeWebUI.Material",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIMaterialTest::RunTest(const FString&)
+{
+	// The material's colour and opacity are parameters, orange and 1 by default.
+	const TCHAR* MaterialPath = TEXT("/NativeWebUI/Tests/M_NativeWebUITest.M_NativeWebUITest");
+	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, MaterialPath);
+	if (!TestNotNull(TEXT("The test material loads"), Material))
+	{
+		return false;
+	}
+	// The screenshot draws two frames; the material's shaders must be ready by then.
+	Material->GetMaterial()->EnsureIsComplete();
+	FlushRenderingCommands();
+	// Slate draws the same material at the left, to compare colours.
+	FSlateBrush Brush;
+	Brush.SetResourceObject(Material);
+	AddExpectedMessage(TEXT("Could not load the material"), EAutomationExpectedMessageFlags::Contains, 0);
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #0000ff; }
+		div { position: absolute; top: 20px; width: 60px; height: 60px; decorator: material(/NativeWebUI/Tests/M_NativeWebUITest); }
+		#plain { left: 100px; }
+		#round { left: 180px; border-radius: 30px; decorator: material(/NativeWebUI/Tests/M_NativeWebUITest animated); }
+		#attribute { left: 260px; }
+		#function { left: 100px; top: 110px; }
+		#faded { left: 180px; top: 110px; }
+		#missing { left: 260px; top: 110px; decorator: material(/NativeWebUI/Tests/NoSuchMaterial); }
+		</style></head><body><div id="plain"/><div id="round"/><div id="attribute" material-color="#00ff00"/><div id="function"/>
+		<div id="faded" material-opacity="0.5"/><div id="missing"/></body></rml>)"));
+	TestTrue(TEXT("Sets a colour parameter"), Widget->SetElementMaterialColor(TEXT("function"), TEXT("Color"), FLinearColor(0.0f, 0.0f, 0.0f)));
+	const FScreenshot Screenshot(*this, SNew(SOverlay)
+		+ SOverlay::Slot()[Widget]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(20, 20, 0, 0)[SNew(SBox).WidthOverride(60).HeightOverride(60)[SNew(SImage).Image(&Brush)]],
+		TEXT("Material.png"));
+
+	const FColor Slate = Screenshot.Get(50, 50);
+	TestTrue(FString::Printf(TEXT("Slate draws the material orange (%s)"), *Slate.ToString()), Slate.R > 200 && Slate.G > 60 && Slate.G < 200 && Slate.B < 30);
+	Screenshot.Expect(TEXT("The document draws it as Slate does"), 130, 50, Slate);
+	Screenshot.Expect(TEXT("Filled to the edge"), 101, 21, Slate);
+	Screenshot.Expect(TEXT("Clipped by border-radius"), 183, 23, FColor::Blue);
+	Screenshot.Expect(TEXT("Inside the rounded element"), 210, 50, Slate);
+	Screenshot.Expect(TEXT("A colour attribute sets a parameter"), 290, 50, FColor::Green);
+	Screenshot.Expect(TEXT("SetElementMaterialColor sets a parameter"), 130, 140, FColor::Black);
+	const FColor Faded = Screenshot.Get(210, 140);
+	TestTrue(FString::Printf(TEXT("A number attribute sets a parameter (%s)"), *Faded.ToString()), Faded.B > 60 && Faded.B < 200 && Faded.R > 60);
+	Screenshot.Expect(TEXT("A missing material draws nothing"), 290, 140, FColor::Blue);
 	return true;
 }
 

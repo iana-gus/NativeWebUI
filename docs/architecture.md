@@ -51,6 +51,11 @@ React -> QuickJS -> RmlUi elements, layout and styles -> GPU texture -> Slate ->
   renderer records, it lists the elements whose backdrop filter blurs, and every paint adds a Slate post-process blur for each
   one below the document's texture. The blur reads whatever Slate drew before the widget, so it needs no access to the game's
   scene. Slate rounds its corners in the downsampled texture, so the radius is divided by the downsampling.
+- **`decorator: material()` draws Unreal materials with Slate.** A user-interface material needs Slate's shaders, so for each
+  element Slate draws an image of a dynamic material instance into a render target with `FWidgetRenderer`, which the document
+  then shows as a texture. Materials are drawn on the game thread before the document is recorded: animated ones every frame,
+  others when new or when their `material-` attributes change. The renderer counts each drawing in the texture, so that a redrawn
+  material gives a new recording.
 - **Box shadows are corrected while recording.** RmlUi clips a shadow before blurring it, which leaves it too faint.
 - **QuickJS-ng is the JavaScript engine.** It is small and needs no JIT, which consoles and iOS forbid. Animations
   should therefore run in stylesheets rather than JavaScript.

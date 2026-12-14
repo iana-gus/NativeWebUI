@@ -6,6 +6,7 @@
 #include "NativeWebUIInspector.h"
 #include "RmlUiIncludes.h"
 
+class FNativeWebUIMaterials;
 class FNativeWebUIRenderer;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogNativeWebUI, Log, All);
@@ -45,6 +46,7 @@ public:
 	~FNativeWebUIRuntime();
 
 	FNativeWebUIRenderer& GetRenderer() { return *Renderer; }
+	FNativeWebUIMaterials& GetMaterials() { return *Materials; }
 	bool LoadFont(const FString& Path, const FString& Family, bool bBold, bool bItalic, bool bIsFallback = false);
 
 	/**
@@ -84,4 +86,6 @@ private:
 	TUniquePtr<Rml::FileInterface> Files;
 	TUniquePtr<FNativeWebUIRenderer> Renderer;
 	TUniquePtr<Rml::ElementInstancer> DocumentInstancer;
+	/** Released after RmlUi shuts down, which releases the elements that use it. */
+	TUniquePtr<FNativeWebUIMaterials> Materials;
 };

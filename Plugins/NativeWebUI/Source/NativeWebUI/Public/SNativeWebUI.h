@@ -48,6 +48,12 @@ public:
 	bool SetElementText(const FString& ElementId, const FText& Text);
 	bool SetElementClass(const FString& ElementId, const FString& ClassName, bool bEnabled);
 	bool SetElementStyle(const FString& ElementId, const FString& Property, const FString& Value);
+	/**
+	 * Set a parameter of the material that the element's "decorator: material(...)" draws, as its material-<parameter> attribute
+	 * does. Colours are linear, as in the material.
+	 */
+	bool SetElementMaterialParameter(const FString& ElementId, const FString& Parameter, float Value);
+	bool SetElementMaterialColor(const FString& ElementId, const FString& Parameter, const FLinearColor& Value);
 
 	/** Returns an element's contents as markup, or an empty string if it does not exist. */
 	FString GetElementMarkup(const FString& ElementId) const;

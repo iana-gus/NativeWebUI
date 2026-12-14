@@ -125,6 +125,40 @@ To stretch a frame without stretching its corners, name the whole image and its 
 
 The four numbers are the position and size within the image.
 
+## Unreal materials
+
+An element can be filled with a material whose **Material Domain** is **User Interface**, so effects made in the material editor,
+such as animated noise, scan lines or a shimmer, work in documents:
+
+```css
+.panel { decorator: material(/Game/UI/M_Frame); }
+.shimmer { decorator: material(/Game/UI/M_Shimmer animated); }
+```
+
+Add `animated` if the material changes over time, for example with a **Time** node: Unreal cannot tell, and a material without it
+is drawn only when it appears, changes size or gets new parameters. The material fills the element's padding box and follows
+`border-radius`. Its texture coordinates go from 0 to 1 across the element; it is not stretched as a nine-slice frame.
+
+Attributes named `material-` and a parameter name set the material's parameters. A number sets a scalar parameter. A colour such as
+`#ff8800` sets a vector parameter in sRGB, as stylesheets use; three or four numbers set it in linear colour, as the material
+editor does. Parameter names are not case-sensitive.
+
+```html
+<div class="panel" material-glow="0.5" material-tint="#2f6fed"/>
+<div class="panel" data-attr-material-glow="health / 100"/>
+```
+
+Scripts set them with `setAttribute("material-glow", "0.5")`, and React with props of the same name. In Blueprint, **Set Element
+Material Parameter** and **Set Element Material Color** do it by element id. Parameters belong to the element, so two elements with
+the same material can differ.
+
+Slate draws the material into a texture as large as the element, which the document shows like an image, so filters, masks,
+transforms and clipping apply to it. Each element with a material has its own texture. An animated material draws its texture and
+the document every frame; see [Performance](performance.md). In the editor, a material appears once its shaders have compiled.
+
+Like textures, materials that are only named in a stylesheet are not packaged by themselves. Add their folder to **Project Settings
+> Packaging > Additional Asset Directories to Cook**.
+
 ## Filters and masks
 
 ```css

@@ -585,6 +585,28 @@ bool SNativeWebUI::SetElementStyle(const FString& ElementId, const FString& Prop
 	return Element && Element->SetProperty(ToRml(Property), ToRml(Value));
 }
 
+bool SNativeWebUI::SetElementMaterialParameter(const FString& ElementId, const FString& Parameter, float Value)
+{
+	Rml::Element* Element = View->FindToChange(ElementId);
+	if (Element)
+	{
+		// Lower case, as attributes in markup are, so that this replaces one.
+		Element->SetAttribute(ToRml(TEXT("material-") + Parameter.ToLower()), ToRml(FString::SanitizeFloat(Value)));
+	}
+	return Element != nullptr;
+}
+
+bool SNativeWebUI::SetElementMaterialColor(const FString& ElementId, const FString& Parameter, const FLinearColor& Value)
+{
+	Rml::Element* Element = View->FindToChange(ElementId);
+	if (Element)
+	{
+		Element->SetAttribute(ToRml(TEXT("material-") + Parameter.ToLower()),
+			ToRml(FString::Printf(TEXT("%g %g %g %g"), Value.R, Value.G, Value.B, Value.A)));
+	}
+	return Element != nullptr;
+}
+
 FString SNativeWebUI::GetElementMarkup(const FString& ElementId) const
 {
 	const Rml::Element* Element = View->Find(ElementId);

@@ -7,6 +7,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIDocument.h"
+#include "NativeWebUIMaterial.h"
 #include "NativeWebUIRenderer.h"
 
 DEFINE_LOG_CATEGORY(LogNativeWebUI);
@@ -236,6 +237,7 @@ FNativeWebUIRuntime::FNativeWebUIRuntime()
 	Rml::SetRenderInterface(Renderer.Get());
 	verify(Rml::Initialise());
 	Rml::Factory::RegisterElementInstancer("body", DocumentInstancer.Get());
+	Materials = MakeUnique<FNativeWebUIMaterials>(*Renderer);
 }
 
 FNativeWebUIRuntime::~FNativeWebUIRuntime()

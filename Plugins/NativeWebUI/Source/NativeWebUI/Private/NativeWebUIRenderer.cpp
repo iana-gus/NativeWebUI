@@ -11,6 +11,7 @@
 #include "Layout/Geometry.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include "NativeWebUIMaterial.h"
 #include "NativeWebUIMesh.h"
 #include "NativeWebUIRuntime.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -55,6 +56,9 @@ struct FNativeWebUIRenderer::FTexture
 	TStrongObjectPtr<UTexture2D> Texture;
 	FNativeWebUISavedLayer SavedLayer;
 	bool bIsAsset = false;
+	/** Drawn by its owner, such as a material decorator, which counts each drawing in Version. */
+	TStrongObjectPtr<UTextureRenderTarget2D> RenderTarget;
+	uint64 Version = 0;
 };
 
 namespace
@@ -234,7 +238,10 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	FTextureRenderTargetResource* Resource = Target->Texture->GameThread_GetRenderTargetResource();
 
 	// Recording costs time on every frame, so it is skipped while nothing that affects the picture changed.
-	const bool bRecord = bMayHaveChanged || CVarRecordEveryFrame.GetValueOnGameThread() || Target->RecordedSize != Size
+	// Animated materials and materials with new parameters are drawn into their textures first, which the recording then shows.
+	FNativeWebUIMaterials& Materials = FNativeWebUIRuntime::Get()->GetMaterials();
+	const bool bMaterialsDrawn = Materials.Draw(Context);
+	const bool bRecord = bMayHaveChanged || bMaterialsDrawn || CVarRecordEveryFrame.GetValueOnGameThread() || Target->RecordedSize != Size
 		|| Target->RecordedResource != Resource || Target->RecordedResourceVersion != ResourceVersion;
 	if (bRecord)
 	{
@@ -244,6 +251,8 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 		++NumRecordings;
 		PaintedContext = &Context;
 		Context.Render();
+		// Elements that just got a material appear in this recording, so their textures must be drawn before it is.
+		Materials.Draw(Context);
 		Flush();
 		PaintedContext = nullptr;
 		Target->BackdropBlurs.Reset();
@@ -314,6 +323,18 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	return DocumentLayer;
 }
 
+Rml::TextureHandle FNativeWebUIRenderer::AddRenderTarget(UTextureRenderTarget2D& Target)
+{
+	FTexture* Texture = new FTexture();
+	Texture->RenderTarget.Reset(&Target);
+	return reinterpret_cast<Rml::TextureHandle>(Texture);
+}
+
+void FNativeWebUIRenderer::MarkRenderTargetDrawn(Rml::TextureHandle Texture)
+{
+	++reinterpret_cast<FTexture*>(Texture)->Version;
+}
+
 FNativeWebUIRenderStats FNativeWebUIRenderer::GetStats() const
 {
 	FNativeWebUIRenderStats Stats;
@@ -363,7 +384,8 @@ void FNativeWebUIRenderer::Flush()
 	// The number of loaded mips changes when a streamed texture becomes sharper.
 	AddToHash({ Pack(Draw.Region.Min), Pack(Draw.Region.Max), static_cast<uint64>(Draw.FirstIndex), static_cast<uint64>(Draw.NumIndices), Draw.bClip,
 		reinterpret_cast<uint64>(Draw.Texture), reinterpret_cast<uint64>(Draw.SavedLayer.Get()), reinterpret_cast<uint64>(Draw.Gradient.Get()),
-		Draw.bTiled, BatchTexture && BatchTexture->Texture ? static_cast<uint64>(BatchTexture->Texture->GetNumResidentMips()) : 0 });
+		Draw.bTiled, BatchTexture && BatchTexture->Texture ? static_cast<uint64>(BatchTexture->Texture->GetNumResidentMips()) : 0,
+		BatchTexture ? BatchTexture->Version : 0 });
 	Commands.Add([Draw](FNativeWebUICanvas& Canvas) { Canvas.Draw(Draw); });
 }
 
@@ -415,10 +437,12 @@ void FNativeWebUIRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle, Rm
 	{
 		Flush();
 		BatchTexture = Texture;
-		Batch.Texture = Texture && Texture->Texture ? Texture->Texture->GetResource() : nullptr;
+		Batch.Texture = !Texture ? nullptr
+			: Texture->Texture ? Texture->Texture->GetResource()
+			: Texture->RenderTarget ? Texture->RenderTarget->GetResource() : nullptr;
 		Batch.SavedLayer = Texture ? Texture->SavedLayer : nullptr;
 		Batch.bLinearTexture = Texture && Texture->bIsAsset;
-		Batch.bPixelated = Batch.Texture && Texture->Texture->Filter == TF_Nearest;
+		Batch.bPixelated = Batch.Texture && Texture->Texture && Texture->Texture->Filter == TF_Nearest;
 		Batch.bTiled = bTiled;
 		Batch.Gradient.Reset();
 	}

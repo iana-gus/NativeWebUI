@@ -66,6 +66,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Native Web UI")
 	bool SetElementStyle(const FString& ElementId, const FString& Property, const FString& Value);
 
+	/** Sets a scalar parameter of the material that the element's "decorator: material(...)" draws. */
+	UFUNCTION(BlueprintCallable, Category = "Native Web UI")
+	bool SetElementMaterialParameter(const FString& ElementId, const FString& Parameter, float Value);
+
+	/** Sets a vector parameter of the material that the element's "decorator: material(...)" draws. */
+	UFUNCTION(BlueprintCallable, Category = "Native Web UI")
+	bool SetElementMaterialColor(const FString& ElementId, const FString& Parameter, FLinearColor Value);
+
 	/**
 	 * Sends an event to the document, for example when the player presses a button that the document should know about. It goes
 	 * to the selected element and up through its ancestors, to the innermost script listener: "nextTab" calls onNextTab in React.

@@ -24,7 +24,8 @@ h1 { margin-top: 4dp; font-family: Display; font-weight: normal; font-size: 72dp
 	text-transform: uppercase; font-effect: shadow(0dp 2dp #000000a0); }
 .rule { width: 100%; height: 1dp; margin: 14dp 0 26dp 0; decorator: linear-gradient(to right, #ffb547b0, #ffb54700); }
 
-/* Choices: plain capitals. The selected one brightens, moves right, and gains an amber bar and a glow that fades out. */
+/* Choices: plain capitals. The selected one brightens, moves right, and gains an amber bar and a glow that fades out, drawn by an
+   Unreal material with a band of light that sweeps across it. */
 button {
 	display: block; box-sizing: border-box; width: 100%; margin-top: 4dp; padding: 10dp 0 10dp 22dp; text-align: left;
 	font-family: Display; font-weight: normal; font-size: 28dp; letter-spacing: 3dp; text-transform: uppercase; color: #8f887c;
@@ -32,7 +33,7 @@ button {
 }
 button:hover, button:focus-visible {
 	color: #ffffff; border-left-color: #ffb547; transform: translateX(10dp);
-	decorator: linear-gradient(to right, #ffb54740, #ffb54700);
+	decorator: material(/Game/UI/PauseMenu/M_MenuHighlight animated);
 }
 button:active { color: #ffb547; }
 #back { margin-top: 26dp; }

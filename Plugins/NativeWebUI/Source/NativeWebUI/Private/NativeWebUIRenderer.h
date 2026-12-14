@@ -8,6 +8,7 @@
 #include "RmlUiIncludes.h"
 
 class FSlateWindowElementList;
+class UTextureRenderTarget2D;
 struct FGeometry;
 
 /** Running totals since the program started, for NativeWebUI.Benchmark. */
@@ -42,6 +43,10 @@ public:
 	void Release(const Rml::Context& Context);
 	/** How many times Paint has recorded a context, for tests. */
 	uint64 GetNumRecordings() const { return NumRecordings; }
+	/** A texture for RenderGeometry that shows a render target, which its owner draws. Release it with ReleaseTexture. */
+	Rml::TextureHandle AddRenderTarget(UTextureRenderTarget2D& Target);
+	/** Notes that a render target was drawn again, so that the documents that show it are drawn again too. */
+	void MarkRenderTargetDrawn(Rml::TextureHandle Texture);
 	/** Game thread only. The render thread's totals include only work that has finished. */
 	FNativeWebUIRenderStats GetStats() const;
 

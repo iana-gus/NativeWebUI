@@ -384,6 +384,7 @@ These functions change one element, found by its id. Each returns false if there
 | **Set Element Text** | Replaces the contents with plain text. `{{` and `<` are shown as they are |
 | **Set Element Class** | Adds or removes a class |
 | **Set Element Style** | Sets one style property, such as `width` to `50%` |
+| **Set Element Material Parameter**, **Set Element Material Color** | Set a parameter of the element's [material](styles.md#unreal-materials) |
 
 Values and classes are usually the better choice, because they survive reloads: these changes are lost when the document
 loads again, for example after a [language change](#translation) or a live reload.
@@ -883,6 +884,8 @@ All of these belong to the Native Web UI widget.
 | **Set Element Text** | Function | Replaces an element's contents with plain text |
 | **Set Element Class** | Function | Adds or removes a class |
 | **Set Element Style** | Function | Sets one style property |
+| **Set Element Material Parameter** | Function | Sets a scalar parameter of an element's [material](styles.md#unreal-materials) |
+| **Set Element Material Color** | Function | Sets a vector parameter of an element's material, as a linear colour |
 | **Send UI Event** | Function | Sends a named event to the selected element, for scripts to receive. Returns true if one did |
 | **On Element Clicked** | Event | Gives the id of the clicked element, or of its nearest ancestor with an id |
 | **On UI Event** | Event | Gives the name of an event that a script sent |
@@ -905,7 +908,7 @@ All of these belong to the Native Web UI widget.
 | `bool LoadDocument(const FString& Path)` | Shows a markup file |
 | `bool LoadMarkup(const FString& Markup)` | Shows markup from a string. Relative paths in it start at `Content` |
 | `SetValue`, `GetValue` | As above |
-| `bool SetElementText(Id, Text)`, `SetElementClass(Id, Class, bEnabled)`, `SetElementStyle(Id, Property, Value)` | As in Blueprint. `Text` is an `FText` |
+| `bool SetElementText(Id, Text)`, `SetElementClass(Id, Class, bEnabled)`, `SetElementStyle(Id, Property, Value)`, `SetElementMaterialParameter(Id, Parameter, Value)`, `SetElementMaterialColor(Id, Parameter, Color)` | As in Blueprint. `Text` is an `FText` |
 | `bool SendEvent(const FString& Name)` | As **Send UI Event** |
 | `void SetInputConfig(const UNativeWebUIInputConfig* Config)` | As **Set UI Input** |
 | `FString GetElementMarkup(const FString& ElementId) const` | An element's contents as markup, or an empty string |

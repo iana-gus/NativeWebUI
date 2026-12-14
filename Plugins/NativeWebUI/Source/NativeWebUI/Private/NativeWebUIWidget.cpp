@@ -91,6 +91,16 @@ bool UNativeWebUIWidget::SetElementStyle(const FString& ElementId, const FString
 	return Slate && Slate->SetElementStyle(ElementId, Property, Value);
 }
 
+bool UNativeWebUIWidget::SetElementMaterialParameter(const FString& ElementId, const FString& Parameter, float Value)
+{
+	return Slate && Slate->SetElementMaterialParameter(ElementId, Parameter, Value);
+}
+
+bool UNativeWebUIWidget::SetElementMaterialColor(const FString& ElementId, const FString& Parameter, FLinearColor Value)
+{
+	return Slate && Slate->SetElementMaterialColor(ElementId, Parameter, Value);
+}
+
 bool UNativeWebUIWidget::SendEvent(const FString& Name)
 {
 	return Slate && Slate->SendEvent(Name);
