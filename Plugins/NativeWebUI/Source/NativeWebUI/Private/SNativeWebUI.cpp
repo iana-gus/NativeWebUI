@@ -3,6 +3,7 @@
 #include "SNativeWebUI.h"
 
 #include "Dom/JsonValue.h"
+#include "Engine/LocalPlayer.h"
 #include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Culture.h"

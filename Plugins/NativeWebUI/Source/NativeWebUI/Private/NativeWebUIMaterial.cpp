@@ -6,6 +6,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "MaterialDomain.h"
 #include "MaterialShared.h"
 #include "Misc/App.h"
 #include "Misc/PackageName.h"
@@ -15,6 +16,7 @@
 #include "Slate/WidgetRenderer.h"
 #include "TextureResource.h"
 #include "Styling/SlateBrush.h"
+#include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Images/SImage.h"
 

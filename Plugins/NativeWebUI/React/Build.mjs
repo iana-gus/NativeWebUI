@@ -56,7 +56,10 @@ if (setUp) {
 	// A relative path keeps package.json the same on every computer. Another drive has none.
 	const path = relative(project, reactFolder);
 	const from = isAbsolute(path) ? reactFolder : `./${path.split(sep).join("/")}`;
-	if (!runNpm(["install", "--save-dev", "--loglevel=error", from])) {
+	// npm links a folder instead of copying it. It installs the tools that a linked folder depends on only when the folder is inside the
+	// project, as a project plugin is, and Node finds them only there. An engine plugin, as Fab installs, is copied instead.
+	const outside = isAbsolute(path) || path === ".." || path.startsWith(`..${sep}`);
+	if (!runNpm(["install", "--save-dev", "--loglevel=error", ...(outside ? ["--install-links"] : []), from])) {
 		process.exit(1);
 	}
 }
@@ -83,7 +86,7 @@ let preact;
 try {
 	preact = dirname(requireTool.resolve("preact/package.json"));
 } catch {
-	console.log("warning: Components now use Preact, which is not installed. Set up again: node Plugins/NativeWebUI/React/Build.mjs . setup");
+	console.log(`warning: Components now use Preact, which is not installed. Set up again: node "${join(reactFolder, "Build.mjs")}" . setup`);
 	process.exit(0);
 }
 const typeScript = join(dirname(requireTool.resolve("typescript/package.json")), "bin", "tsc");
