@@ -55,8 +55,8 @@
 /*                                                                       */
 /*************************************************************************/
 
-#include "plutovg-ft-raster.h"
-#include "plutovg-ft-math.h"
+#include "plutovg_ft_raster.h"
+#include "plutovg_ft_math.h"
 
 #define PVG_FT_BEGIN_STMNT  do {
 #define PVG_FT_END_STMNT    } while ( 0 )

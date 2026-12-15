@@ -63,7 +63,7 @@ uint32_t const lre_id_continue_table_ascii[4] = {
 
 typedef enum {
 #define DEF(id, size) REOP_ ## id,
-#include "libregexp-opcode.h"
+#include "libregexp_opcode.h"
 #undef DEF
     REOP_COUNT,
 } REOPCodeEnum;
@@ -117,7 +117,7 @@ static const REOpCode reopcode_info[REOP_COUNT] = {
 #else
 #define DEF(id, size) { size },
 #endif
-#include "libregexp-opcode.h"
+#include "libregexp_opcode.h"
 #undef DEF
 };
 

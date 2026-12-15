@@ -1,12 +1,12 @@
-#include "plutovg-private.h"
-#include "plutovg-utils.h"
+#include "plutovg_private.h"
+#include "plutovg_utils.h"
 
 #include <stdio.h>
 #include <assert.h>
 
 #define STBTT_STATIC
 #define STB_TRUETYPE_IMPLEMENTATION
-#include "plutovg-stb-truetype.h"
+#include "plutovg_stb_truetype.h"
 
 static int plutovg_text_iterator_length(const void* data, plutovg_text_encoding_t encoding)
 {

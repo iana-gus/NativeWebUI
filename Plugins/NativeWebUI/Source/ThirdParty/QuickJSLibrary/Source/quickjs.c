@@ -73,7 +73,7 @@
 // somehow the compiler forgets to load |ptr| into %rdi when calling
 // the __atomic_*() helpers in its lib/stdatomic.c and lib/atomic.S
 #if !defined(__TINYC__) && !defined(EMSCRIPTEN) && !defined(__wasi__) && !__STDC_NO_ATOMICS__ && !defined(__DJGPP)
-#include "quickjs-c-atomics.h"
+#include "quickjs_c_atomics.h"
 #define CONFIG_ATOMICS
 #endif
 
@@ -1222,7 +1222,7 @@ typedef struct JSCallSiteData {
 enum {
     __JS_ATOM_NULL = JS_ATOM_NULL,
 #define DEF(name, str) JS_ATOM_ ## name,
-#include "quickjs-atom.h"
+#include "quickjs_atom.h"
 #undef DEF
     JS_ATOM_END,
 };
@@ -1231,14 +1231,14 @@ enum {
 
 static const char js_atom_init[] =
 #define DEF(name, str) str "\0"
-#include "quickjs-atom.h"
+#include "quickjs_atom.h"
 #undef DEF
 ;
 
 typedef enum OPCodeFormat {
 #define FMT(f) OP_FMT_ ## f,
 #define DEF(id, size, n_pop, n_push, f)
-#include "quickjs-opcode.h"
+#include "quickjs_opcode.h"
 #undef DEF
 #undef FMT
 } OPCodeFormat;
@@ -1247,7 +1247,7 @@ typedef enum OPCodeEnum {
 #define FMT(f)
 #define DEF(id, size, n_pop, n_push, f) OP_ ## id,
 #define def(id, size, n_pop, n_push, f)
-#include "quickjs-opcode.h"
+#include "quickjs_opcode.h"
 #undef def
 #undef DEF
 #undef FMT
@@ -1258,7 +1258,7 @@ typedef enum OPCodeEnum {
 #define FMT(f)
 #define DEF(id, size, n_pop, n_push, f)
 #define def(id, size, n_pop, n_push, f) OP_ ## id,
-#include "quickjs-opcode.h"
+#include "quickjs_opcode.h"
 #undef def
 #undef DEF
 #undef FMT
@@ -8939,9 +8939,9 @@ int JS_IsInstanceOf(JSContext *ctx, JSValueConst val, JSValueConst obj)
     return JS_OrdinaryIsInstanceOf(ctx, val, obj);
 }
 
-#include "builtin-array-fromasync.h"
-#include "builtin-iterator-zip-keyed.h"
-#include "builtin-iterator-zip.h"
+#include "builtin_array_fromasync.h"
+#include "builtin_iterator_zip_keyed.h"
+#include "builtin_iterator_zip.h"
 
 // like Function.prototype.call but monkey patch-proof
 static JSValue js_call_function(JSContext *ctx, JSValueConst this_val,
@@ -18082,7 +18082,7 @@ static JSValue JS_CallInternal(JSContext *caller_ctx, JSValueConst func_obj,
     __extension__ static const void * const dispatch_table[256] = {
 #define DEF(id, size, n_pop, n_push, f) && case_OP_ ## id,
 #define def(id, size, n_pop, n_push, f)
-#include "quickjs-opcode.h"
+#include "quickjs_opcode.h"
         [ OP_COUNT ... 255 ] = &&case_default
     };
 #define SWITCH(pc)      DUMP_BYTECODE_OR_DONT(pc) __extension__ ({ goto *dispatch_table[opcode = *pc++]; });
@@ -22466,7 +22466,7 @@ static const JSOpCode opcode_info[OP_COUNT + (OP_TEMP_END - OP_TEMP_START)] = {
 #else
 #define DEF(id, size, n_pop, n_push, f) { size, n_pop, n_push, OP_FMT_ ## f },
 #endif
-#include "quickjs-opcode.h"
+#include "quickjs_opcode.h"
 #undef DEF
 #undef FMT
 };

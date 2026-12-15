@@ -29,7 +29,7 @@
 
 #include "cutils.h"
 #include "libunicode.h"
-#include "libunicode-table.h"
+#include "libunicode_table.h"
 
 // note: stored as 4 bit tag, not much room left
 enum {

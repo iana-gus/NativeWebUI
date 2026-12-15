@@ -90,7 +90,7 @@ try {
 	process.exit(0);
 }
 const typeScript = join(dirname(requireTool.resolve("typescript/package.json")), "bin", "tsc");
-const check = spawnSync(process.execPath, benchmark ? [typeScript, "-p", join(reactFolder, "tsconfig.benchmark.json")] : [typeScript],
+const check = spawnSync(process.execPath, benchmark ? [typeScript, "-p", join(reactFolder, "tsconfig_benchmark.json")] : [typeScript],
 	{ cwd: project, encoding: "utf8" });
 report(`${check.stdout ?? ""}${check.stderr ?? ""}`);
 if (check.status !== 0) {

@@ -18,7 +18,7 @@
 #ifndef PLUTOVG_FT_STROKER_H
 #define PLUTOVG_FT_STROKER_H
 
-#include "plutovg-ft-raster.h"
+#include "plutovg_ft_raster.h"
 
 /**************************************************************
  *

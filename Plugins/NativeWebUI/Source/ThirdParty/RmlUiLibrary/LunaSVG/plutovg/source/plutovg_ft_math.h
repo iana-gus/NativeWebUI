@@ -18,7 +18,7 @@
 #ifndef PLUTOVG_FT_MATH_H
 #define PLUTOVG_FT_MATH_H
 
-#include "plutovg-ft-types.h"
+#include "plutovg_ft_types.h"
 
 /*************************************************************************/
 /*                                                                       */

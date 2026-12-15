@@ -1,5 +1,5 @@
-#include "plutovg-private.h"
-#include "plutovg-utils.h"
+#include "plutovg_private.h"
+#include "plutovg_utils.h"
 
 int plutovg_version(void)
 {

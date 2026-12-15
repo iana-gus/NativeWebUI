@@ -79,9 +79,10 @@ Maintainers run the packaged test before each release.
 - **Licences.** Every dependency must be compatible with MIT. Record each one, with its licence, in the Licence section of the
   README. Do not read or copy source from projects whose licence does not allow it in an MIT project, such as RmlUiUnreal
   (noncommercial licence) or Folio (Commons Clause).
-- **Upstream code.** The `Include` and `Source` folders of `RmlUiLibrary` and `QuickJSLibrary` are unchanged copies of RmlUi and
+- **Upstream code.** The libraries in `Plugins/NativeWebUI/Source/ThirdParty` are copies of RmlUi, LunaSVG, PlutoVG and
   QuickJS-ng. Do not edit them. Work around a problem in the plugin's own code, or fix it upstream and update the copy as the
-  `README.md` beside it explains.
+  `README.md` beside it explains. The one change, made by `Build/RenameThirdParty.mjs`, is underscores in place of hyphens in
+  file names, for Fab.
 - **Public headers.** Keep RmlUi and QuickJS types out of `Public/` headers. A change to a public header, a Blueprint node, a
   setting, the React package or the `ui` object in scripts changes what games rely on: say so in the pull request.
 - **Shaders.** Run a new or changed shader with `-warp`, which renders in software, before running it on your graphics card. A

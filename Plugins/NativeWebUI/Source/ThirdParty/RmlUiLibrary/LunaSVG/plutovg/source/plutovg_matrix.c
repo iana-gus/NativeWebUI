@@ -1,5 +1,5 @@
 #include "plutovg.h"
-#include "plutovg-utils.h"
+#include "plutovg_utils.h"
 
 void plutovg_matrix_init(plutovg_matrix_t* matrix, float a, float b, float c, float d, float e, float f)
 {

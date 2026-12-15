@@ -1,8 +1,8 @@
-#include "plutovg-private.h"
-#include "plutovg-utils.h"
+#include "plutovg_private.h"
+#include "plutovg_utils.h"
 
-#include "plutovg-ft-raster.h"
-#include "plutovg-ft-stroker.h"
+#include "plutovg_ft_raster.h"
+#include "plutovg_ft_stroker.h"
 
 #include <limits.h>
 

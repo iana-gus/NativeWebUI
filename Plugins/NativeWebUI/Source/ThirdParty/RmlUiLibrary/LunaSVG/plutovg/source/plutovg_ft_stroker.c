@@ -16,8 +16,8 @@
 /*                                                                         */
 /***************************************************************************/
 
-#include "plutovg-ft-stroker.h"
-#include "plutovg-ft-math.h"
+#include "plutovg_ft_stroker.h"
+#include "plutovg_ft_math.h"
 
 #include <assert.h>
 #include <stdlib.h>

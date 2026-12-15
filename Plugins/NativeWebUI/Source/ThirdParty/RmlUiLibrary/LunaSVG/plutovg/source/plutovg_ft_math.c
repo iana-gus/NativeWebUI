@@ -15,7 +15,7 @@
 /*                                                                         */
 /***************************************************************************/
 
-#include "plutovg-ft-math.h"
+#include "plutovg_ft_math.h"
 
 #if defined(_MSC_VER)
 #include <intrin.h>
