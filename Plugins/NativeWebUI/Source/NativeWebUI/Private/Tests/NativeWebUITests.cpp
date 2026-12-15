@@ -272,6 +272,40 @@ bool FNativeWebUIHiddenCursorTest::RunTest(const FString&)
 	return true;
 }
 
+/**
+ * The element that a document's scripts or autofocus select while it loads is scrolled into view at the widget's size. A widget loads
+ * its document before it has a size, and a list laid out that small would open scrolled down.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIScrollToSelectionTest, "NativeWebUI.ScrollToSelection",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIScrollToSelectionTest::RunTest(const FString&)
+{
+	// Ten items 40 pixels high, in a list half as high as the page: 100 pixels. Returns the selected item's top in the list.
+	const auto Load = [](int32 Selected, bool bAutofocus) {
+		FString Items;
+		for (int32 Index = 0; Index < 10; ++Index)
+		{
+			Items += FString::Printf(TEXT("<div id=\"item%d\"%s/>"), Index, bAutofocus && Index == Selected ? TEXT(" autofocus=\"\"") : TEXT(""));
+		}
+		const FString Script = bAutofocus ? FString() : FString::Printf(TEXT("<script>ui.getElementById(\"item%d\").focus();</script>"), Selected);
+		TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+		Widget->LoadMarkup(FString::Printf(TEXT(R"(<rml><head><style>
+			body { width: 100%%; height: 100%%; }
+			#list { display: block; height: 50%%; overflow-y: auto; }
+			#list div { display: block; height: 40px; tab-index: auto; }
+			</style>%s</head><body><div id="list">%s</div></body></rml>)"), *Script, *Items));
+		Widget->Tick(MakePageGeometry(), 0, 0);
+		const TOptional<FBox2f> List = Widget->GetElementBounds(TEXT("list"));
+		const TOptional<FBox2f> Item = Widget->GetElementBounds(FString::Printf(TEXT("item%d"), Selected));
+		return List && Item ? Item->Min.Y - List->Min.Y : -1000.f;
+	};
+	TestEqual(TEXT("A list whose first item a script selects opens at its top"), Load(0, false), 0.f);
+	TestEqual(TEXT("and so does one whose first item has autofocus"), Load(0, true), 0.f);
+	TestEqual(TEXT("A selection further down is scrolled into view, at the list's bottom"), Load(8, false), 60.f);
+	TestEqual(TEXT("and so is one with autofocus"), Load(8, true), 60.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUINavigationTest, "NativeWebUI.Navigation",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
 bool FNativeWebUINavigationTest::RunTest(const FString&)

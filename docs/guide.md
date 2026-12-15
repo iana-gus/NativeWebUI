@@ -487,7 +487,8 @@ To see which calls the plugin makes on Windows, which has no such keyboard, set 
   `tab-index: auto; nav: auto`. Form fields have it too. Give the same to other elements that should be selectable.
 - `nav: auto` moves to the nearest element in that direction. To choose the target yourself, use `nav-up: #id` and the like.
 - Style the selected element with `:focus-visible`, which only applies when the keyboard or gamepad selected it, or with `:focus`.
-- `autofocus` in markup, or `autoFocus` in React, selects an element when it appears.
+- `autofocus` in markup, or `autoFocus` in React, selects an element when it appears. An element selected while the document
+  loads, by `autofocus` or a script, is scrolled into view once the widget is laid out at its size.
 
 ### Going back
 

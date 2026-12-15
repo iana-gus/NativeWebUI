@@ -191,6 +191,17 @@ public:
 			TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Update");
 			Active->Update();
 		}
+		// Scrolls the element focused while loading into view, as showing the document would have, unless the selection has moved.
+		if (FocusToScroll && Size.x > 1 && Size.y > 1)
+		{
+			Rml::Element* Focused = FocusToScroll->get();
+			FocusToScroll.Reset();
+			if (Focused && Focused == Active->GetFocusElement())
+			{
+				Focused->ScrollIntoView(false);
+				Output.bChanged = true;
+			}
+		}
 		NextUpdateTime = Now + Active->GetNextUpdateDelay();
 	}
 
@@ -468,7 +479,15 @@ private:
 		// Runs the document's scripts. Showing it must not undo their choice of focused element.
 		Document->UpdateDocument();
 		const bool bHasFocus = Context->GetFocusElement() && Context->GetFocusElement()->GetOwnerDocument() == Document;
-		Document->Show(Rml::ModalFlag::None, bHasFocus ? Rml::FocusFlag::Keep : Rml::FocusFlag::Auto);
+		// The focused element is scrolled into view by the first update at the widget's size. A document often loads before the
+		// widget has a size, and a list laid out that small would open scrolled down.
+		Document->Show(Rml::ModalFlag::None, bHasFocus ? Rml::FocusFlag::Keep : Rml::FocusFlag::Auto, Rml::ScrollFlag::None);
+		FocusToScroll.Reset();
+		Rml::Element* Focused = Context->GetFocusElement();
+		if (Focused && Focused != Document && Focused->GetOwnerDocument() == Document)
+		{
+			FocusToScroll.Emplace(Focused->GetObserverPtr());
+		}
 		return true;
 	}
 
@@ -520,6 +539,8 @@ private:
 	Rml::String Name;
 	Rml::Context* Context = nullptr;
 	Rml::ElementDocument* Document = nullptr;
+	/** The element focused while the document loaded, until it is scrolled into view. Optional, as RmlUi exports no empty pointer. */
+	TOptional<Rml::ObserverPtr<Rml::Element>> FocusToScroll;
 	FLoader Loader;
 	FString Language;
 	uint16 TextRevision = 0;
