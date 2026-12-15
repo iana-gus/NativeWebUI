@@ -20,7 +20,7 @@ asset that names the input actions. The player's own key remapping applies to me
 
 | Input | What happens |
 |---|---|
-| Mouse | Hovering, pressing, clicking, double clicks and dragging go to the element under the pointer. The wheel scrolls elements with `overflow: auto` |
+| Mouse | Hovering, pressing, clicking, double clicks and dragging go to the element under the pointer. The wheel scrolls elements with `overflow: auto`. A hidden cursor hovers nothing |
 | Typed text | Goes to the selected text field, including text from input methods for Chinese, Japanese and Korean |
 | Keys | Arrows, Tab, Enter, Space, Escape, Backspace, Delete, Insert, Home, End, Page Up and Page Down go to the document. With Ctrl, A, C, V, X, Y and Z select, copy, paste, cut, redo and undo in text fields |
 | Navigation: arrow keys, D-pad, left stick | Selects the nearest element in that direction. A selected slider moves instead, and a selected text field is left |
@@ -289,6 +289,9 @@ TSharedRef<FCommonAnalogCursor> UMyActionRouter::MakeAnalogCursor() const
 Either way, add `NativeWebUICommonUI` to your module's dependencies in its `.Build.cs`.
 
 When the button is held or released, it goes where the press went, even if the press moved the focus to or from a document.
+
+While the player uses a gamepad, CommonUI also hides the cursor and moves it to the middle of the focused widget. A document ignores
+the moves of a hidden cursor, with or without the plugin, so the middle of the page shows no `:hover`.
 
 ## Choosing the keys and buttons
 

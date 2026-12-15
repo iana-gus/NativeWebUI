@@ -14,6 +14,7 @@
 #include "Framework/Application/NavigationConfig.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
+#include "GenericPlatform/ICursor.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "ImageCore.h"
@@ -183,6 +184,91 @@ bool FNativeWebUIClickTest::RunTest(const FString&)
 	TestTrue(TEXT("Press is handled"), Widget->OnMouseButtonDown(Geometry, Event).IsEventHandled());
 	Widget->OnMouseButtonUp(Geometry, Event);
 	TestEqual(TEXT("Clicked element"), Clicked, FString(TEXT("b")));
+	return true;
+}
+
+/**
+ * A hidden cursor hovers nothing. While the player uses a gamepad, CommonUI hides the cursor and moves it to the middle of the focused
+ * page, which is no element the player chose. A button pressed there still clicks, and the wheel, which CommonUI's right stick sends
+ * to the middle of a widget, still scrolls what is under it.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIHiddenCursorTest, "NativeWebUI.HiddenCursor",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIHiddenCursorTest::RunTest(const FString&)
+{
+	const TSharedPtr<FSlateUser> User = FSlateApplication::Get().GetUser(0);
+	const TSharedPtr<ICursor> Cursor = FSlateApplication::Get().GetPlatformCursor();
+	if (!TestTrue(TEXT("The first user has the platform's cursor"), User && Cursor && !User->IsVirtualUser()))
+	{
+		return false;
+	}
+	// Shows the cursor again afterwards. Slate then asks the widgets under it for its shape.
+	const EMouseCursor::Type TypeBefore = Cursor->GetType();
+	ON_SCOPE_EXIT
+	{
+		User->SetCursorVisibility(true);
+		Cursor->SetType(TypeBefore);
+	};
+	// Hiding the cursor gives it no shape. A shown cursor gets one when Slate next asks the widgets under it, which the test does itself.
+	const auto ShowCursor = [&](bool bShow) {
+		User->SetCursorVisibility(bShow);
+		if (bShow)
+		{
+			Cursor->SetType(EMouseCursor::Default);
+		}
+	};
+
+	FString Clicked;
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI).OnElementClicked_Lambda([&](const FString& Id) { Clicked = Id; });
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; }
+		#target { display: block; width: 200px; height: 80px; }
+		#target:hover { width: 300px; }
+		#list { display: block; width: 200px; height: 100px; overflow-y: auto; }
+		#list div { display: block; height: 60px; }
+		</style></head><body><div id="target"/><div id="list"><div id="first"/><div/><div/><div/></div></body></rml>)"));
+	const FGeometry Geometry = MakePageGeometry();
+	Widget->Tick(Geometry, 0, 0);
+	// The hover style widens the element.
+	const auto Width = [&] {
+		Widget->Tick(Geometry, 0, 0);
+		const TOptional<FBox2f> Bounds = Widget->GetElementBounds(TEXT("target"));
+		return Bounds ? Bounds->GetSize().X : 0.f;
+	};
+	const FPointerEvent OverTarget = MakePointerEvent(FVector2f(100, 40));
+
+	ShowCursor(true);
+	TestTrue(TEXT("The cursor shows"), User->IsCursorVisible());
+	Widget->OnMouseEnter(Geometry, OverTarget);
+	TestTrue(TEXT("A cursor that shows hovers"), Widget->OnMouseMove(Geometry, OverTarget).IsEventHandled());
+	TestEqual(TEXT("and the hovered element has its hover style"), Width(), 300.f);
+
+	ShowCursor(false);
+	TestFalse(TEXT("The cursor is hidden"), User->IsCursorVisible());
+	TestEqual(TEXT("Hiding the cursor ends the hover"), Width(), 200.f);
+	TestFalse(TEXT("A hidden cursor's moves go to the game"), Widget->OnMouseMove(Geometry, OverTarget).IsEventHandled());
+	TestEqual(TEXT("and hover nothing"), Width(), 200.f);
+
+	Widget->OnMouseButtonDown(Geometry, OverTarget);
+	Widget->OnMouseButtonUp(Geometry, OverTarget);
+	TestEqual(TEXT("A button pressed under a hidden cursor clicks there"), Clicked, FString(TEXT("target")));
+	TestEqual(TEXT("and leaves no hover"), Width(), 200.f);
+
+	const TOptional<FBox2f> FirstBefore = Widget->GetElementBounds(TEXT("first"));
+	const FPointerEvent Wheel(0, FVector2f(100, 130), FVector2f(100, 130), TSet<FKey>(), EKeys::MouseWheelAxis, -3.f, FModifierKeysState());
+	TestTrue(TEXT("The wheel under a hidden cursor is the document's"), Widget->OnMouseWheel(Geometry, Wheel).IsEventHandled());
+	for (int32 Frame = 0; Frame < 20; ++Frame)
+	{
+		FPlatformProcess::Sleep(0.02f);
+		Widget->Tick(Geometry, 0, 0);
+	}
+	const TOptional<FBox2f> FirstAfter = Widget->GetElementBounds(TEXT("first"));
+	TestTrue(TEXT("and scrolls the list under it"), FirstBefore && FirstAfter && FirstAfter->Min.Y < FirstBefore->Min.Y - 10.f);
+
+	ShowCursor(true);
+	TestTrue(TEXT("Once the cursor shows again, it hovers"), Widget->OnMouseMove(Geometry, OverTarget).IsEventHandled());
+	TestEqual(TEXT("and the hover style returns"), Width(), 300.f);
+	Widget->OnMouseLeave(OverTarget);
 	return true;
 }
 

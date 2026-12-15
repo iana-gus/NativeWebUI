@@ -317,7 +317,34 @@ public:
 		}, false);
 	}
 
+	/** Ends hover, as when the mouse leaves the widget. */
+	void LeaveMouse()
+	{
+		Process([&](Rml::Context& Active) {
+			const Rml::Element* Hovered = Active.GetHoverElement();
+			const bool bResult = Active.ProcessMouseLeave();
+			Output.bChanged |= Active.GetHoverElement() != Hovered;
+			return bResult;
+		}, false);
+	}
+
 	bool IsInteracting() const { return GetContext() && Context->IsMouseInteracting(); }
+
+	bool HasHover() const { return GetContext() && Context->GetHoverElement(); }
+
+	/**
+	 * True if the user's cursor is hidden. While the player uses a gamepad, CommonUI hides it and moves it to the middle of the focused
+	 * widget, which for a document is no element the player chose. Users without a cursor, such as a widget interaction component's,
+	 * point without one.
+	 */
+	static bool IsCursorHidden(int32 UserIndex)
+	{
+		const TSharedPtr<FSlateUser> User = FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetUser(UserIndex) : nullptr;
+		return User && !User->IsVirtualUser() && !User->IsCursorVisible();
+	}
+
+	/** The user whose pointer last moved over the widget. */
+	int32 MouseUser = 0;
 
 	/** Where a pointer event is in the document's pixels. */
 	static Rml::Vector2f ToDocument(const FGeometry& Geometry, const FPointerEvent& Event)
@@ -651,6 +678,12 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 
 	View->ReloadIfNeeded();
 
+	// The hover also ends when the cursor is hidden where it is, as when the game hides it.
+	if (IsHovered() && !View->Touch && !HasMouseCapture() && View->HasHover() && FView::IsCursorHidden(View->MouseUser))
+	{
+		View->LeaveMouse();
+	}
+
 	const FVector2f Size = FVector2f(Geometry.GetLocalSize()) * Geometry.Scale;
 	View->Update(Rml::Vector2i(FMath::Max(1, FMath::RoundToInt32(Size.X)), FMath::Max(1, FMath::RoundToInt32(Size.Y))), Geometry.Scale);
 	View->TextInput->Update(SharedThis(this), Geometry);
@@ -682,6 +715,13 @@ FVector2D SNativeWebUI::ComputeDesiredSize(float) const
 
 FReply SNativeWebUI::OnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	View->MouseUser = Event.GetUserIndex();
+	// A hidden cursor hovers nothing, so the document acts as if it had left. A button pressed there still clicks where it is.
+	if (!Event.IsTouchEvent() && !HasMouseCapture() && FView::IsCursorHidden(Event.GetUserIndex()))
+	{
+		View->LeaveMouse();
+		return FReply::Unhandled();
+	}
 	View->MoveMouse(Geometry, Event);
 	return View->IsInteracting() ? FReply::Handled() : FReply::Unhandled();
 }
@@ -797,10 +837,21 @@ void SNativeWebUI::OnMouseCaptureLost(const FCaptureLostEvent& Event)
 
 FReply SNativeWebUI::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	// While the cursor is hidden, CommonUI scrolls with the right stick at the middle of the widget. The wheel scrolls what is there,
+	// which then has no hover.
+	const bool bCursorHidden = !HasMouseCapture() && FView::IsCursorHidden(Event.GetUserIndex());
+	if (bCursorHidden)
+	{
+		View->MoveMouse(Geometry, Event);
+	}
 	// RmlUi scrolls down for positive values and returns false when an element consumed the event.
 	const bool bConsumed = View->IsInteracting() && !View->Process([&](Rml::Context& Context) {
 		return Context.ProcessMouseWheel(-Event.GetWheelDelta(), GetModifiers(Event));
 	});
+	if (bCursorHidden)
+	{
+		View->LeaveMouse();
+	}
 	return bConsumed ? FReply::Handled() : FReply::Unhandled();
 }
 

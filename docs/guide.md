@@ -424,6 +424,8 @@ do what, and the full path from the player's button to your game code.
 - Hovering, pressing and clicking work as in a browser, with the `:hover` and `:active` states. Left, right and middle buttons are
   reported, and double clicks send `dblclick`.
 - The wheel scrolls elements with `overflow: auto`.
+- A hidden cursor hovers nothing, such as the one CommonUI hides in the middle of the focused widget while the player uses a
+  gamepad. Buttons and the wheel still act where it is.
 - `cursor: pointer` shows a hand and `cursor: text` a text cursor; other cursors are not supported.
 - Clicks on parts of the screen without UI reach the game. With `pointer-events: none` on an element, clicks pass through it.
 - Elements with `drag: drag` or `drag: drag-drop` can be dragged; see RmlUi's [drag documentation](https://mikke89.github.io/RmlUiDoc/pages/rcss/user_interface.html#drag).

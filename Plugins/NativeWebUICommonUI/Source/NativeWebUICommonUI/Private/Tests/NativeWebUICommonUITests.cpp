@@ -43,8 +43,8 @@ namespace
 
 /**
  * Through CommonUI's cursor, the gamepad's accept button clicks a page's selected element, and still clicks other widgets as
- * CommonUI does. Run with -game, since CommonUI's router belongs to a local player. In a game with its own router, this checks
- * that router's cursor.
+ * CommonUI does. The cursor that CommonUI hides in the middle of the page hovers nothing. Run with -game, since CommonUI's router
+ * belongs to a local player. In a game with its own router, this checks that router's cursor.
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUICommonUIAcceptTest, "NativeWebUICommonUI.Accept",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -86,6 +86,7 @@ bool FNativeWebUICommonUIAcceptTest::RunTest(const FString&)
 		#first { left: 0; top: 0; width: 40%; }
 		#second { left: 60%; top: 0; width: 40%; }
 		#middle { left: 0; top: 40%; width: 100%; }
+		#middle:hover { height: 30%; }
 		</style></head><body>
 		<button id="first" autofocus="">First</button>
 		<button id="second">Second</button>
@@ -137,6 +138,21 @@ bool FNativeWebUICommonUIAcceptTest::RunTest(const FString&)
 		Press(EKeys::Gamepad_DPad_Right);
 		Press(Accept);
 		TestEqual(TEXT("The accept button clicks the page's selected element, not the middle of the page"), State->PageClicked, FString(TEXT("second")));
+
+		// CommonUI hides the cursor for the gamepad and moves it to the middle of the focused page. The move reaches the page as Slate
+		// sends it, with no distance moved, which keeps CommonUI on the gamepad.
+		FSlateApplication& Slate = FSlateApplication::Get();
+		TestFalse(TEXT("CommonUI hides the cursor for the gamepad"), Slate.GetUser(User)->IsCursorVisible());
+		const FVector2D Middle = State->Page->GetTickSpaceGeometry().GetAbsolutePositionAtCoordinates(FVector2D(0.5f, 0.5f));
+		Slate.ProcessMouseMoveEvent(FPointerEvent(User, FSlateApplication::CursorPointerIndex, Middle, Middle, TSet<FKey>(), EKeys::Invalid, 0,
+			FModifierKeysState()));
+	}, 0.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State, User] {
+		// Hovering makes the middle button taller than the others.
+		const TOptional<FBox2f> First = State->Page->GetElementBounds(TEXT("first"));
+		const TOptional<FBox2f> Middle = State->Page->GetElementBounds(TEXT("middle"));
+		TestTrue(TEXT("The hidden cursor in the middle of the page hovers nothing"),
+			First && Middle && FMath::IsNearlyEqual(Middle->GetSize().Y, First->GetSize().Y, 1.f));
 		FSlateApplication::Get().SetUserFocus(User, State->Button);
 	}, 0.3f));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State, User, Accept, Press, Cursor, Input = TWeakObjectPtr<UCommonInputSubsystem>(Input)] {
