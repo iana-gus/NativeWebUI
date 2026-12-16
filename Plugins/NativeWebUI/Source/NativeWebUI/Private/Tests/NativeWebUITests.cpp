@@ -677,65 +677,57 @@ bool FNativeWebUIElementAdjustedTest::RunTest(const FString&)
 	TestEqual(TEXT("The gamepad still leaves it"), Navigate(EUINavigation::Up), EUINavigationRule::Stop);
 	TestTrue(TEXT("to the row"), Take(Selected).StartsWith(TEXT("b")));
 
-	// Through Slate, held, the D-pad and the stick adjust as often as they move the selection along the row. Slate repeats the stick
-	// from the time since its last step, which the test sets as frames would.
-	const TSharedPtr<SWidget> FocusBefore = FSlateApplication::Get().GetUserFocusedWidget(0);
-	TSharedRef<SWindow> Window = SNew(SWindow)
-		.ClientSize(FVector2D(400, 200)).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false).FocusWhenFirstShown(false)
-		.ActivationPolicy(EWindowActivationPolicy::Never)
-		[
-			SNew(SNativeWebUITestKeySink)[Widget]
-		];
-	FSlateApplication::Get().AddWindow(Window);
-	const double TimeBefore = FApp::GetCurrentTime();
-	const auto HoldDPad = [](const FKey& Key) {
+	// Held, the D-pad and the stick adjust as often as they move the selection along the row. The widget turns them into navigation,
+	// which the test delivers as Slate does. Slate's navigation config repeats the stick from the time since its last step, which the
+	// test sets as frames would. The input does not go through the Slate application, where a game's input preprocessors, such as
+	// CommonUI's, would take it for the player switching to a gamepad and hide the cursor for the tests that follow.
+	const auto Deliver = [&](const FReply& Reply) {
+		if (Reply.GetNavigationType() != EUINavigation::Invalid)
+		{
+			Widget->OnNavigation(Geometry, FNavigationEvent(FModifierKeysState(), 0, Reply.GetNavigationType(), Reply.GetNavigationGenesis()));
+		}
+	};
+	const auto HoldDPad = [&](const FKey& Key) {
 		for (int32 Index = 0; Index < 3; ++Index)
 		{
-			FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(Key, FModifierKeysState(), 0, Index > 0, 0, 0));
+			Deliver(Widget->OnKeyDown(Geometry, FKeyEvent(Key, FModifierKeysState(), 0, Index > 0, 0, 0)));
 		}
-		FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0));
+		Widget->OnKeyUp(Geometry, FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0));
 	};
-	const auto HoldStick = [TimeBefore](float Value) {
+	const double TimeBefore = FApp::GetCurrentTime();
+	const auto HoldStick = [&](float Value) {
 		for (int32 Frame = 0; Frame <= 15; ++Frame)
 		{
 			FApp::SetCurrentTime(TimeBefore + Frame * 0.04);
-			FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), 0, false, 0, 0, Value));
+			Deliver(Widget->OnAnalogValueChanged(Geometry, FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), 0, false, 0, 0, Value)));
 		}
-		FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), 0, false, 0, 0, 0.f));
+		Widget->OnAnalogValueChanged(Geometry, FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), 0, false, 0, 0, 0.f));
+		FApp::SetCurrentTime(TimeBefore);
 	};
-	FSlateApplication::Get().SetUserFocus(0, Widget);
-	if (TestTrue(TEXT("The document has focus"), Widget->HasUserFocus(0).IsSet()))
-	{
-		Widget->SendEvent(TEXT("pickRow"));
-		Count(Selected);
-		HoldStick(1.f);
-		const int32 Steps = Count(Selected);
-		TestTrue(TEXT("Held, the stick moves the selection again and again"), Steps > 2);
-		Widget->SendEvent(TEXT("pickVolume"));
-		Count(Selected);
-		HoldStick(1.f);
-		TestEqual(TEXT("and adjusts as often"), Count(Adjusted), Steps);
-		HoldStick(-1.f);
-		TArray<FString> Lefts;
-		Lefts.Init(TEXT("volume:Left"), Steps);
-		TestEqual(TEXT("to the left too"), Take(Adjusted), FString::Join(Lefts, TEXT(",")));
-		TestEqual(TEXT("while the selection stays"), Count(Selected), 0);
 
-		Widget->SendEvent(TEXT("pickRow"));
-		Count(Selected);
-		HoldDPad(EKeys::Gamepad_DPad_Right);
-		TestEqual(TEXT("Held, the D-pad moves the selection again and again"), Take(Selected), FString(TEXT("b1,b2,b3")));
-		Widget->SendEvent(TEXT("pickVolume"));
-		Count(Selected);
-		HoldDPad(EKeys::Gamepad_DPad_Left);
-		TestEqual(TEXT("and adjusts as often"), Take(Adjusted), FString(TEXT("volume:Left,volume:Left,volume:Left")));
-	}
-	FApp::SetCurrentTime(TimeBefore);
-	FSlateApplication::Get().DestroyWindowImmediately(Window);
-	if (FocusBefore)
-	{
-		FSlateApplication::Get().SetUserFocus(0, FocusBefore);
-	}
+	Widget->SendEvent(TEXT("pickRow"));
+	Count(Selected);
+	HoldStick(1.f);
+	const int32 Steps = Count(Selected);
+	TestTrue(TEXT("Held, the stick moves the selection again and again"), Steps > 2);
+	Widget->SendEvent(TEXT("pickVolume"));
+	Count(Selected);
+	HoldStick(1.f);
+	TestEqual(TEXT("and adjusts as often"), Count(Adjusted), Steps);
+	HoldStick(-1.f);
+	TArray<FString> Lefts;
+	Lefts.Init(TEXT("volume:Left"), Steps);
+	TestEqual(TEXT("to the left too"), Take(Adjusted), FString::Join(Lefts, TEXT(",")));
+	TestEqual(TEXT("while the selection stays"), Count(Selected), 0);
+
+	Widget->SendEvent(TEXT("pickRow"));
+	Count(Selected);
+	HoldDPad(EKeys::Gamepad_DPad_Right);
+	TestEqual(TEXT("Held, the D-pad moves the selection again and again"), Take(Selected), FString(TEXT("b1,b2,b3")));
+	Widget->SendEvent(TEXT("pickVolume"));
+	Count(Selected);
+	HoldDPad(EKeys::Gamepad_DPad_Left);
+	TestEqual(TEXT("and adjusts as often"), Take(Adjusted), FString(TEXT("volume:Left,volume:Left,volume:Left")));
 	return true;
 }
 
