@@ -1,4 +1,6 @@
 @echo off
+rem Copyright (c) 2026 iana-gus
+rem SPDX-License-Identifier: MIT
 rem Builds the plugins for other people to download: Build\Release.bat <engine folder>
 rem Writes Saved\Release\NativeWebUI-UE5.8-Win64.zip, and NativeWebUICommonUI-UE5.8-Win64.zip for games that use CommonUI, to download
 rem from GitHub, and NativeWebUI-UE5.8-Fab.zip, the source that Fab builds itself.

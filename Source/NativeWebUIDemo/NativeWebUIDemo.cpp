@@ -1,4 +1,5 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright (c) 2026 iana-gus
+// SPDX-License-Identifier: MIT
 
 #include "NativeWebUIDemo.h"
 #include "Modules/ModuleManager.h"

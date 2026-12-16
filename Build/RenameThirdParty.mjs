@@ -1,3 +1,4 @@
+// Copyright (c) 2026 iana-gus
 // SPDX-License-Identifier: MIT
 //
 // Renames the third-party files whose names have hyphens, as Fab allows only letters, digits and underscores in file names:

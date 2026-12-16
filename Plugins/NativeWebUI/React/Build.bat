@@ -1,4 +1,6 @@
 @echo off
+rem Copyright (c) 2026 iana-gus
+rem SPDX-License-Identifier: MIT
 rem Builds the React components of a project: Build.bat <project folder> [setup]
 rem Runs Build.mjs, which does the work on every platform. See it for details.
 

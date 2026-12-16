@@ -5,7 +5,7 @@
 	"FriendlyName": "Native Web UI",
 	"Description": "Build Unreal interfaces with web-style markup and stylesheets, rendered natively.",
 	"Category": "UI",
-	"CreatedBy": "NativeWebUI contributors",
+	"CreatedBy": "iana-gus",
 	"EngineVersion": "5.8.0",
 	"EnabledByDefault": false,
 	"CanContainContent": true,

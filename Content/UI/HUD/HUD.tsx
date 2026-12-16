@@ -1,3 +1,6 @@
+// Copyright (c) 2026 iana-gus
+// SPDX-License-Identifier: MIT
+
 import { render, useValue } from "native-web-ui";
 
 interface Item {

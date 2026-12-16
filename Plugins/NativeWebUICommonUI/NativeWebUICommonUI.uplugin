@@ -5,7 +5,7 @@
 	"FriendlyName": "Native Web UI for CommonUI",
 	"Description": "Lets a Native Web UI page take the gamepad's accept button in games that use CommonUI.",
 	"Category": "UI",
-	"CreatedBy": "NativeWebUI contributors",
+	"CreatedBy": "iana-gus",
 	"EngineVersion": "5.8.0",
 	"EnabledByDefault": false,
 	"CanContainContent": false,

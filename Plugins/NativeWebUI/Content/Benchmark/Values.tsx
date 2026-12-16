@@ -1,3 +1,6 @@
+// Copyright (c) 2026 iana-gus
+// SPDX-License-Identifier: MIT
+
 // The react-2 and react-50 scenes of NativeWebUI.Benchmark: the same rows as the markup-2 and markup-50 scenes, written in React.
 // The plugin ships the built Values.js. After changing this file, build it again as docs/performance.md describes.
 

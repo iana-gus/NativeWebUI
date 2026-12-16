@@ -1,3 +1,4 @@
+// Copyright (c) 2026 iana-gus
 // SPDX-License-Identifier: MIT
 
 // What scripts can use besides the JavaScript language. Implemented in NativeWebUIScript.cpp.

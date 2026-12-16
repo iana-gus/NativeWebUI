@@ -1,3 +1,4 @@
+// Copyright (c) 2026 iana-gus
 // SPDX-License-Identifier: MIT
 //
 // Builds the React components of a project: node Build.mjs <project folder> [setup | benchmark]

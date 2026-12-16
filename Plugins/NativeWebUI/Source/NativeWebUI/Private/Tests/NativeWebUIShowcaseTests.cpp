@@ -1,3 +1,4 @@
+// Copyright (c) 2026 iana-gus
 // SPDX-License-Identifier: MIT
 
 // Draws the README's screenshots from the screens in Plugins/NativeWebUI/Content/Showcase, and checks that they show what they should.

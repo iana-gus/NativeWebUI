@@ -1,4 +1,6 @@
 @echo off
+rem Copyright (c) 2026 iana-gus
+rem SPDX-License-Identifier: MIT
 rem Packages the demo game and runs the tests in it: Build\TestPackaged.bat <engine folder>
 rem 1. Packages a Shipping game, which checks that the plugin compiles and cooks for players.
 rem 2. Packages a Development game and runs the plugin's and the demo's tests in it, from .pak and IoStore files, and the demo's

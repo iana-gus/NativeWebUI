@@ -96,7 +96,9 @@ Maintainers run the packaged test before each release.
   [architecture](docs/architecture.md) for how the plugin works inside and the decisions behind it. Write plainly, with short
   sentences, and describe what the reader sees and does.
 - **Style.** Follow the code around your change: Unreal's naming and formatting, tabs for indentation, and a short comment where
-  the reason for the code is not obvious. New files start with `// SPDX-License-Identifier: MIT`.
+  the reason for the code is not obvious. New files start with
+  `// Copyright (c) 2026 iana-gus` and `// SPDX-License-Identifier: MIT` on two lines; Fab requires the copyright line in
+  every source and header file.
 
 ## Sending a change
 
