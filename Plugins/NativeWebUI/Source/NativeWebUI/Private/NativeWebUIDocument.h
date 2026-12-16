@@ -18,6 +18,9 @@ public:
 	/** Gives scripts access to named values. Call before the document's first update. */
 	void SetData(const TSharedRef<FNativeWebUIData>& InData) { Data = InData; }
 
+	/** True while one of the document's scripts runs, including the native functions that it calls. */
+	bool IsScriptRunning() const;
+
 	virtual void LoadInlineScript(const Rml::String& Source, const Rml::String& Path, int Line) override;
 	virtual void LoadExternalScript(const Rml::String& Path) override;
 

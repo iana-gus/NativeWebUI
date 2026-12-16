@@ -366,6 +366,131 @@ bool FNativeWebUINavigationTest::RunTest(const FString&)
 	return true;
 }
 
+/**
+ * The widget reports the element that the selection or the mouse reaches, with the reason: the document selecting it as it loads, the
+ * keys, the gamepad, a script, or the mouse really moving onto it. A list scrolling under a resting mouse, moving within an element,
+ * a click on the element the mouse is on, elements that cannot be selected, and a hidden cursor report nothing.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIElementFocusedTest, "NativeWebUI.ElementFocused",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIElementFocusedTest::RunTest(const FString&)
+{
+	const TSharedPtr<FSlateUser> User = FSlateApplication::Get().GetUser(0);
+	const TSharedPtr<ICursor> Cursor = FSlateApplication::Get().GetPlatformCursor();
+	if (!TestTrue(TEXT("The first user has the platform's cursor"), User && Cursor && !User->IsVirtualUser()))
+	{
+		return false;
+	}
+	// The mouse only counts while the cursor shows. Shows it afterwards, as the cursor test does.
+	const EMouseCursor::Type TypeBefore = Cursor->GetType();
+	ON_SCOPE_EXIT
+	{
+		User->SetCursorVisibility(true);
+		Cursor->SetType(TypeBefore);
+	};
+	const auto ShowCursor = [&](bool bShow) {
+		User->SetCursorVisibility(bShow);
+		if (bShow)
+		{
+			Cursor->SetType(EMouseCursor::Default);
+		}
+	};
+	ShowCursor(true);
+
+	TArray<FString> Reports;
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI).OnElementFocused_Lambda([&](const FString& Id, ENativeWebUIFocusCause Cause) {
+		Reports.Add(Id + TEXT(":") + StaticEnum<ENativeWebUIFocusCause>()->GetNameStringByValue(static_cast<int64>(Cause)));
+	});
+	// The list is 80 pixels high with items of 40, below the first button: 40 to 120. Navigation stays inside a scrolling list, and
+	// Tab enters it.
+	Widget->LoadMarkup(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/><style>
+		body { width: 400px; height: 200px; }
+		button { display: block; height: 40px; }
+		#list { height: 80px; overflow-y: auto; }
+		#panel { height: 20px; }
+		.label { display: block; width: 100px; height: 40px; }
+		</style><script>
+			ui.document.addEventListener("pick", () => ui.getElementById("last").focus());
+		</script></head><body>
+		<button id="first" autofocus=""><span class="label">First</span></button>
+		<div id="list"><button id="item0"/><button id="item1"/><button id="item2"/><button id="item3"/><button id="item4"/></div>
+		<button id="last">Last</button>
+		<div id="panel">Panel</div>
+		</body></rml>)"));
+	const FGeometry Geometry = MakePageGeometry();
+	// Delivers what happened since the last call, at the widget's tick, and returns it.
+	const auto Take = [&] {
+		Widget->Tick(Geometry, 0, 0);
+		const FString Taken = FString::Join(Reports, TEXT(","));
+		Reports.Reset();
+		return Taken;
+	};
+	const auto Press = [&](const FKey& Key) {
+		const FKeyEvent Event(Key, FModifierKeysState(), 0, false, 0, 0);
+		Widget->OnKeyDown(Geometry, Event);
+		Widget->OnKeyUp(Geometry, Event);
+	};
+	const auto Navigate = [&](EUINavigation Direction) {
+		Widget->OnNavigation(Geometry, FNavigationEvent(FModifierKeysState(), 0, Direction, ENavigationGenesis::Controller));
+	};
+	// A mouse that moved there from a pixel to the left, and one that rests there, which Slate sends when the content under it changes.
+	const auto MoveMouse = [&](float X, float Y) {
+		Widget->OnMouseMove(Geometry, FPointerEvent(0, FVector2f(X, Y), FVector2f(X - 1.f, Y), TSet<FKey>(), EKeys::Invalid, 0, FModifierKeysState()));
+	};
+	const auto RestMouse = [&](float X, float Y) { Widget->OnMouseMove(Geometry, MakePointerEvent(FVector2f(X, Y))); };
+
+	TestEqual(TEXT("The document selects its first button as it loads"), Take(), FString(TEXT("first:Load")));
+	Press(EKeys::Down);
+	TestEqual(TEXT("An arrow key moves the selection"), Take(), FString(TEXT("last:Navigation")));
+	Navigate(EUINavigation::Up);
+	TestEqual(TEXT("and so does the gamepad"), Take(), FString(TEXT("first:Navigation")));
+	Press(EKeys::Tab);
+	TestEqual(TEXT("and Tab"), Take(), FString(TEXT("item0:Navigation")));
+	Widget->SendEvent(TEXT("pick"));
+	TestEqual(TEXT("A script's focus()"), Take(), FString(TEXT("last:Script")));
+	Press(EKeys::Down);
+	TestEqual(TEXT("A key that moves nothing reports nothing"), Take(), FString());
+
+	MoveMouse(150, 10);
+	TestEqual(TEXT("The mouse moving onto a button"), Take(), FString(TEXT("first:Mouse")));
+	MoveMouse(50, 20);
+	TestEqual(TEXT("Moving within it, here onto its label, is not a new element"), Take(), FString());
+	const FPointerEvent Click = MakePointerEvent(FVector2f(50, 20));
+	Widget->OnMouseButtonDown(Geometry, Click);
+	Widget->OnMouseButtonUp(Geometry, Click);
+	TestEqual(TEXT("Clicking the element the mouse is on selects it, which is not reported again"), Take(), FString());
+	MoveMouse(100, 170);
+	TestEqual(TEXT("An element that cannot be selected reports nothing"), Take(), FString());
+	MoveMouse(150, 10);
+	TestEqual(TEXT("Moving back onto the button reports it again"), Take(), FString(TEXT("first:Mouse")));
+
+	// The keys select the first items while the mouse rests on the list, and then scroll it under the mouse.
+	MoveMouse(100, 50);
+	TestEqual(TEXT("The mouse moving onto the list's first item"), Take(), FString(TEXT("item0:Mouse")));
+	Press(EKeys::Tab);
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		Press(EKeys::Down);
+		Widget->Tick(Geometry, 0, 0);
+		RestMouse(100, 50);
+	}
+	TestEqual(TEXT("The list scrolling under a resting mouse reports only the selection"), Take(),
+		FString(TEXT("item0:Navigation,item1:Navigation,item2:Navigation,item3:Navigation")));
+	const TOptional<FBox2f> UnderMouse = Widget->GetElementBounds(TEXT("item2"));
+	TestTrue(TEXT("though another item is now under the mouse"), UnderMouse && UnderMouse->IsInsideOrOn(FVector2f(100, 50)));
+	MoveMouse(101, 50);
+	TestEqual(TEXT("which the mouse moving reports"), Take(), FString(TEXT("item2:Mouse")));
+
+	ShowCursor(false);
+	MoveMouse(100, 140);
+	TestEqual(TEXT("A hidden cursor reports nothing"), Take(), FString());
+	ShowCursor(true);
+	MoveMouse(101, 140);
+	TestEqual(TEXT("A cursor shown again does"), Take(), FString(TEXT("last:Mouse")));
+	Widget->OnMouseLeave(MakePointerEvent(FVector2f(101, 140)));
+	return true;
+}
+
 namespace
 {
 	/**

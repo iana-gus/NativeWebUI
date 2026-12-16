@@ -27,6 +27,9 @@ namespace
 	/** Changes when a font is loaded, so that every document lays out its text again. */
 	uint32 GFontRevision = 0;
 
+	/** Notes what moves the selection while an input event is handled. */
+	using FInputCause = TGuardValue<TOptional<ENativeWebUIFocusCause>>;
+
 	int GetModifiers(const FInputEvent& Event)
 	{
 		return (Event.IsControlDown() ? Rml::Input::KM_CTRL : 0) | (Event.IsShiftDown() ? Rml::Input::KM_SHIFT : 0)
@@ -72,6 +75,9 @@ public:
 			TextInput->SetContext(Context);
 			Data->GetBinding().Attach(*Context);
 			Context->AddEventListener("load", this, true);
+			// Every change of the selection sends one or both, to the elements that it enters or leaves.
+			Context->AddEventListener("focus", this, true);
+			Context->AddEventListener("blur", this, true);
 		}
 #if WITH_NATIVEWEBUI_INSPECTOR
 		FNativeWebUIInspector::Register(*this);
@@ -110,6 +116,12 @@ public:
 		Language = GetLanguage();
 		TextRevision = FTextLocalizationManager::Get().GetTextRevision();
 		Output.bHasTranslations = false;
+		// Reports are about the document shown. The new one's selection is reported, even if an element of the same name had it.
+		const FInputCause Cause(InputCause, ENativeWebUIFocusCause::Load);
+		PendingFocus.Reset();
+		ReportedFocus.Reset();
+		ReportedHover.Reset();
+		LastReported.Reset();
 #if WITH_EDITOR
 		bIsPreview = FNativeWebUIRuntime::bIsLoadingPreview;
 		SeenReload = LastReload;
@@ -203,6 +215,8 @@ public:
 			}
 		}
 		NextUpdateTime = Now + Active->GetNextUpdateDelay();
+		// Scripts' timers and values may have moved the selection.
+		CheckFocus();
 	}
 
 	/**
@@ -291,6 +305,12 @@ public:
 			DeclareFormValues(*Event.GetTargetElement());
 			return;
 		}
+		if (Event.GetId() == Rml::EventId::Focus || Event.GetId() == Rml::EventId::Blur)
+		{
+			// The selection is only read once the change is complete, after the call into RmlUi that made it.
+			FocusChange = GetFocusCause(Event.GetTargetElement());
+			return;
+		}
 		for (const Rml::Element* Element = Event.GetTargetElement(); Element; Element = Element->GetParentNode())
 		{
 			if (!Element->GetId().empty())
@@ -313,7 +333,38 @@ public:
 		TGuardValue<FNativeWebUIOutput*> Guard(FNativeWebUIRuntime::Get()->Output, &Output);
 		// Input and loading may change anything.
 		Output.bChanged |= bMayChange;
-		return Function(*Active);
+		const bool bResult = Function(*Active);
+		CheckFocus();
+		return bResult;
+	}
+
+	/**
+	 * Notes the element that the mouse is on, if the mouse really moved. Slate also sends moves while the mouse rests, as when the
+	 * content under it changes, which do not count.
+	 */
+	void CheckHover(const FPointerEvent& Event)
+	{
+		const FVector2f Position(Event.GetScreenSpacePosition());
+		const bool bMoved = LastMousePosition ? Position != *LastMousePosition : Position != FVector2f(Event.GetLastScreenSpacePosition());
+		LastMousePosition = Position;
+		if (!bMoved || !GetContext())
+		{
+			return;
+		}
+		// Moving within the element, such as onto its text, is not a new element.
+		Rml::Element* Hovered = FindReported(Context->GetHoverElement());
+		if (Hovered != Get(ReportedHover))
+		{
+			Set(ReportedHover, Hovered);
+			Report(Hovered, ENativeWebUIFocusCause::Mouse);
+		}
+	}
+
+	/** Forgets where the mouse was, so that moving onto the same element again counts. */
+	void ForgetMouse()
+	{
+		ReportedHover.Reset();
+		LastMousePosition.Reset();
 	}
 
 	void MoveMouse(const FGeometry& Geometry, const FPointerEvent& Event)
@@ -331,6 +382,7 @@ public:
 	/** Ends hover, as when the mouse leaves the widget. */
 	void LeaveMouse()
 	{
+		ForgetMouse();
 		Process([&](Rml::Context& Active) {
 			const Rml::Element* Hovered = Active.GetHoverElement();
 			const bool bResult = Active.ProcessMouseLeave();
@@ -447,7 +499,12 @@ public:
 	}
 
 	FOnNativeWebUIElementClicked OnClicked;
+	FOnNativeWebUIElementFocused OnFocused;
 	FOnNativeWebUIEvent OnEvent;
+	/** What moves the selection while an input event is handled, or loading. Otherwise, scripts and the document itself move it. */
+	TOptional<ENativeWebUIFocusCause> InputCause;
+	/** Elements that the selection or the mouse reached, by id, for OnFocused at the next tick. */
+	TArray<TPair<FString, ENativeWebUIFocusCause>> PendingFocus;
 	TWeakObjectPtr<const UNativeWebUIInputConfig> InputConfig;
 	/** Made from InputConfig. */
 	TSharedPtr<FNavigationConfig> NavigationConfig;
@@ -462,6 +519,82 @@ public:
 
 private:
 	static FString GetLanguage() { return FInternationalization::Get().GetCurrentLanguage()->GetName(); }
+
+	using FElementPointer = TOptional<Rml::ObserverPtr<Rml::Element>>;
+	static Rml::Element* Get(const FElementPointer& Pointer) { return Pointer ? Pointer->get() : nullptr; }
+	static void Set(FElementPointer& Pointer, Rml::Element* Element)
+	{
+		if (Element)
+		{
+			Pointer.Emplace(Element->GetObserverPtr());
+		}
+		else
+		{
+			Pointer.Reset();
+		}
+	}
+
+	/**
+	 * The element that reports the selection or the mouse being on this one: the nearest element at or above it that the selection
+	 * can reach, as RmlUi's navigation decides, or that one's nearest ancestor with an id. Null if there is none.
+	 */
+	static Rml::Element* FindReported(Rml::Element* Element)
+	{
+		while (Element && (Element->GetComputedValues().tab_index() != Rml::Style::TabIndex::Auto
+			|| Element->GetComputedValues().focus() == Rml::Style::Focus::None))
+		{
+			Element = Element->GetParentNode();
+		}
+		while (Element && Element->GetId().empty())
+		{
+			Element = Element->GetParentNode();
+		}
+		return Element;
+	}
+
+	/** What moved the selection: loading, else a running script, else the input being handled, else the document itself. */
+	ENativeWebUIFocusCause GetFocusCause(Rml::Element* Target) const
+	{
+		if (InputCause == ENativeWebUIFocusCause::Load)
+		{
+			return ENativeWebUIFocusCause::Load;
+		}
+		// Every document is one, as the runtime makes them.
+		const FNativeWebUIDocument* Owner = Target ? static_cast<const FNativeWebUIDocument*>(Target->GetOwnerDocument()) : nullptr;
+		return Owner && Owner->IsScriptRunning() ? ENativeWebUIFocusCause::Script : InputCause.Get(ENativeWebUIFocusCause::Script);
+	}
+
+	/** Queues a report for OnFocused. */
+	void Report(Rml::Element* Element, ENativeWebUIFocusCause Cause)
+	{
+		if (Element)
+		{
+			Set(LastReported, Element);
+			PendingFocus.Emplace(FromRml(Element->GetId()), Cause);
+		}
+	}
+
+	/** Reports the selection if it moved to another element since the last check. */
+	void CheckFocus()
+	{
+		if (!FocusChange || !GetContext())
+		{
+			return;
+		}
+		const ENativeWebUIFocusCause Cause = *FocusChange;
+		FocusChange.Reset();
+		Rml::Element* Focused = FindReported(Context->GetFocusElement());
+		if (Focused == Get(ReportedFocus))
+		{
+			return;
+		}
+		Set(ReportedFocus, Focused);
+		// A click selects the element under the mouse, which was reported when the mouse reached it.
+		if (Cause != ENativeWebUIFocusCause::Mouse || Focused != Get(LastReported))
+		{
+			Report(Focused, Cause);
+		}
+	}
 
 	bool SetDocument(Rml::ElementDocument* NewDocument)
 	{
@@ -541,6 +674,14 @@ private:
 	Rml::ElementDocument* Document = nullptr;
 	/** The element focused while the document loaded, until it is scrolled into view. Optional, as RmlUi exports no empty pointer. */
 	TOptional<Rml::ObserverPtr<Rml::Element>> FocusToScroll;
+	/** The selection changed since it was last checked, for this reason. */
+	TOptional<ENativeWebUIFocusCause> FocusChange;
+	/** The elements, from FindReported, that the selection and the mouse were last on, and the last one reported for either. */
+	FElementPointer ReportedFocus;
+	FElementPointer ReportedHover;
+	FElementPointer LastReported;
+	/** Where the pointer was at the widget's last mouse move, in screen space. */
+	TOptional<FVector2f> LastMousePosition;
 	FLoader Loader;
 	FString Language;
 	uint16 TextRevision = 0;
@@ -567,6 +708,7 @@ void SNativeWebUI::Construct(const FArguments& InArgs)
 {
 	View = MakeUnique<FView>(InArgs._Data ? InArgs._Data.ToSharedRef() : MakeShared<FNativeWebUIData>());
 	View->OnClicked = InArgs._OnElementClicked;
+	View->OnFocused = InArgs._OnElementFocused;
 	View->OnEvent = InArgs._OnUIEvent;
 	SetCanTick(true);
 	ForceVolatile(true);
@@ -686,6 +828,13 @@ void SNativeWebUI::Tick(const FGeometry& Geometry, const double CurrentTime, con
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.Tick");
 	// A handler may remove this widget.
 	const TSharedRef<SWidget> KeepAlive = AsShared();
+	// Waiting until now reports the selection that a document makes as it loads, also to handlers bound after the widget was made.
+	const TArray<TPair<FString, ENativeWebUIFocusCause>> Focused = MoveTemp(View->PendingFocus);
+	for (const TPair<FString, ENativeWebUIFocusCause>& Focus : Focused)
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE_STR("NativeWebUI.OnElementFocused");
+		View->OnFocused.ExecuteIfBound(Focus.Key, Focus.Value);
+	}
 	const TArray<TPair<FString, TSharedPtr<FJsonValue>>> Events = MoveTemp(View->Data->GetBinding().PendingEvents);
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& Event : Events)
 	{
@@ -736,6 +885,7 @@ FVector2D SNativeWebUI::ComputeDesiredSize(float) const
 
 FReply SNativeWebUI::OnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
 	View->MouseUser = Event.GetUserIndex();
 	// A hidden cursor hovers nothing, so the document acts as if it had left. A button pressed there still clicks where it is.
 	if (!Event.IsTouchEvent() && !HasMouseCapture() && FView::IsCursorHidden(Event.GetUserIndex()))
@@ -744,17 +894,21 @@ FReply SNativeWebUI::OnMouseMove(const FGeometry& Geometry, const FPointerEvent&
 		return FReply::Unhandled();
 	}
 	View->MoveMouse(Geometry, Event);
+	View->CheckHover(Event);
 	return View->IsInteracting() ? FReply::Handled() : FReply::Unhandled();
 }
 
 void SNativeWebUI::OnMouseLeave(const FPointerEvent& Event)
 {
 	SLeafWidget::OnMouseLeave(Event);
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
+	View->ForgetMouse();
 	View->Process([](Rml::Context& Context) { return Context.ProcessMouseLeave(); });
 }
 
 FReply SNativeWebUI::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
 	View->MoveMouse(Geometry, Event);
 	if (!View->IsInteracting())
 	{
@@ -779,6 +933,7 @@ FReply SNativeWebUI::OnMouseButtonDoubleClick(const FGeometry& Geometry, const F
 
 FReply SNativeWebUI::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
 	const bool bHandled = HasMouseCapture() || View->IsInteracting();
 	View->MoveMouse(Geometry, Event);
 	View->Process([&](Rml::Context& Context) {
@@ -794,6 +949,9 @@ FReply SNativeWebUI::OnTouchStarted(const FGeometry& Geometry, const FPointerEve
 		// Other fingers are ignored while one touches the document.
 		return FReply::Handled();
 	}
+	// A tap that selects an element is the mouse's, which the finger replaces.
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
+	View->ForgetMouse();
 	// As with the mouse, a touch on nothing that the document uses goes to the game.
 	View->MoveMouse(Geometry, Event);
 	if (!View->IsInteracting())
@@ -818,6 +976,7 @@ FReply SNativeWebUI::OnTouchMoved(const FGeometry& Geometry, const FPointerEvent
 		return View->Touch ? FReply::Handled() : FReply::Unhandled();
 	}
 	// Dragging scrolls the scrollable element under the finger, or drags what has drag set, and leaves a button without clicking it.
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
 	const Rml::Touch Touch{ Event.GetPointerIndex(), FView::ToDocument(Geometry, Event) };
 	View->Process([&](Rml::Context& Context) { return Context.ProcessTouchMove(Rml::TouchList{ Touch }, GetModifiers(Event)); });
 	return FReply::Handled();
@@ -831,6 +990,7 @@ FReply SNativeWebUI::OnTouchEnded(const FGeometry& Geometry, const FPointerEvent
 	}
 	View->Touch.Reset();
 	// A quick flick keeps scrolling for a moment. Hover ends with the touch, since no pointer remains over the element.
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
 	const Rml::Touch Touch{ Event.GetPointerIndex(), FView::ToDocument(Geometry, Event) };
 	View->Process([&](Rml::Context& Context) {
 		const bool bResult = Context.ProcessTouchEnd(Rml::TouchList{ Touch }, GetModifiers(Event));
@@ -846,6 +1006,7 @@ void SNativeWebUI::OnMouseCaptureLost(const FCaptureLostEvent& Event)
 	if (View->Touch && *View->Touch == static_cast<uint32>(Event.PointerIndex))
 	{
 		// Another widget took the finger, so the touch ends without a click.
+		const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
 		const Rml::Touch Touch{ *View->Touch, Rml::Vector2f(0.f) };
 		View->Touch.Reset();
 		View->Process([&](Rml::Context& Context) {
@@ -860,6 +1021,7 @@ FReply SNativeWebUI::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent
 {
 	// While the cursor is hidden, CommonUI scrolls with the right stick at the middle of the widget. The wheel scrolls what is there,
 	// which then has no hover.
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Mouse);
 	const bool bCursorHidden = !HasMouseCapture() && FView::IsCursorHidden(Event.GetUserIndex());
 	if (bCursorHidden)
 	{
@@ -878,6 +1040,7 @@ FReply SNativeWebUI::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent
 
 FReply SNativeWebUI::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Navigation);
 	// The input asset, or Slate's navigation config as for every widget, decides which keys and buttons accept and go back.
 	const EUINavigationAction Action = View->GetNavigationConfig(Event)->GetNavigationActionFromKey(Event);
 	// In a text field, a key that types a character types it, whatever else it is assigned to.
@@ -943,6 +1106,7 @@ FNavigationReply SNativeWebUI::OnNavigation(const FGeometry& Geometry, const FNa
 {
 	// The document has already had the arrow keys and Tab as keys. Otherwise, it moves the selection itself if it can, and the
 	// widget's navigation rules decide what happens at its edges.
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Navigation);
 	const bool bDocumentHadKey = Event.GetNavigationGenesis() == ENavigationGenesis::Keyboard && View->bKeyWasDocumentNavigation;
 	if (!bDocumentHadKey && View->Navigate(Event.GetNavigationType()))
 	{
@@ -974,6 +1138,7 @@ void SNativeWebUI::SetInputConfig(const UNativeWebUIInputConfig* Config)
 
 FReply SNativeWebUI::OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Navigation);
 	const Rml::Input::KeyIdentifier Key = GetKey(Event.GetKey());
 	const bool bConsumed = View->GetContext() && Key != Rml::Input::KI_UNKNOWN
 		&& !View->Process([&](Rml::Context& Context) { return Context.ProcessKeyUp(Key, GetModifiers(Event)); });
@@ -982,6 +1147,7 @@ FReply SNativeWebUI::OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event)
 
 FReply SNativeWebUI::OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event)
 {
+	const FInputCause Cause(View->InputCause, ENativeWebUIFocusCause::Navigation);
 	const TCHAR Character = Event.GetCharacter() == TEXT('\r') ? TEXT('\n') : Event.GetCharacter();
 	if (!View->GetContext() || (Character < 32 && Character != TEXT('\n')) || Character == 127)
 	{

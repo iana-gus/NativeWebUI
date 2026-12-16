@@ -4,6 +4,7 @@
 
 #include "Components/Widget.h"
 #include "CoreMinimal.h"
+#include "NativeWebUIEvents.h"
 
 #include "NativeWebUIWidget.generated.h"
 
@@ -13,6 +14,7 @@ class SNativeWebUI;
 class UNativeWebUIInputConfig;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIElementClickedEvent, const FString&, ElementId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FNativeWebUIElementFocusedEvent, const FString&, ElementId, ENativeWebUIFocusCause, Cause);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIScriptEvent, const FString&, EventName);
 
 /** UMG widget that displays a markup document. Give it a size through its slot; it has no intrinsic size. */
@@ -36,6 +38,14 @@ public:
 	/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
 	UPROPERTY(BlueprintAssignable, Category = "Native Web UI")
 	FNativeWebUIElementClickedEvent OnElementClicked;
+
+	/**
+	 * Called when the selection moves to an element, or the mouse moves onto one, with the id of the element or of its nearest
+	 * ancestor that has one, and why: navigation, the mouse, a script, or the document selecting it as it loads. Only elements that
+	 * the selection can reach count, such as buttons and form fields. Runs at the widget's next tick.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Native Web UI")
+	FNativeWebUIElementFocusedEvent OnElementFocused;
 
 	/** Called when a React component uses sendEvent. If it sent a value too, read it with Get UI Value and the event's name. */
 	UPROPERTY(BlueprintAssignable, Category = "Native Web UI", meta = (DisplayName = "On UI Event"))

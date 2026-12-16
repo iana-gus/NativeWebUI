@@ -15,6 +15,11 @@ FNativeWebUIDocument::FNativeWebUIDocument(const Rml::String& Tag)
 
 FNativeWebUIDocument::~FNativeWebUIDocument() = default;
 
+bool FNativeWebUIDocument::IsScriptRunning() const
+{
+	return Script && Script->IsRunning();
+}
+
 void FNativeWebUIDocument::LoadInlineScript(const Rml::String& Source, const Rml::String& Path, int)
 {
 	PendingScripts.Add({ Source, Path });

@@ -30,6 +30,9 @@ public:
 	/** Reports changed values and runs due timers. Call once per frame, outside event handling. */
 	void Update();
 
+	/** True while JavaScript runs, including the native functions that it calls. */
+	bool IsRunning() const { return Depth > 0; }
+
 private:
 	class FListener;
 

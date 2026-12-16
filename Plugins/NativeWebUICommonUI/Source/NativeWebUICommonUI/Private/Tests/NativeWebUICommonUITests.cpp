@@ -190,4 +190,129 @@ bool FNativeWebUICommonUIAcceptTest::RunTest(const FString&)
 	return true;
 }
 
+namespace
+{
+	/** A page in the game viewport, what it reported, and what the test changes, which it puts back for later tests in the same game. */
+	struct FSelectionTestState
+	{
+		TSharedPtr<SNativeWebUI> Page;
+		TSharedPtr<SWidget> Content;
+		TArray<FString> Reports;
+
+		TSharedPtr<SWidget> FocusBefore;
+		FVector2D CursorBefore = FVector2D::ZeroVector;
+		ECommonInputType InputTypeBefore = ECommonInputType::MouseAndKeyboard;
+		EMouseCaptureMode CaptureBefore = EMouseCaptureMode::NoCapture;
+		bool bRegisteredCursor = false;
+
+		/** Returns what the page reported since the last call. */
+		FString Take()
+		{
+			const FString Taken = FString::Join(Reports, TEXT(","));
+			Reports.Reset();
+			return Taken;
+		}
+	};
+}
+
+/**
+ * Through CommonUI, with the gamepad, a page reports the element that the D-pad and the stick select, and why. The cursor that CommonUI
+ * hides in the middle of the page reports nothing, at rest or moving. Run with -game, as the accept test.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUICommonUISelectionTest, "NativeWebUICommonUI.Selection",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUICommonUISelectionTest::RunTest(const FString&)
+{
+	UGameViewportClient* Viewport = GEngine->GameViewport;
+	ULocalPlayer* Player = Viewport && Viewport->GetGameInstance() ? Viewport->GetGameInstance()->GetFirstGamePlayer() : nullptr;
+	if (!TestNotNull(TEXT("A local player"), Player))
+	{
+		return false;
+	}
+	const TArray<UCommonUIActionRouterBase*> Routers = Player->GetSubsystemArrayCopy<UCommonUIActionRouterBase>();
+	const TSharedPtr<FCommonAnalogCursor> Cursor = Routers.Num() == 1 ? Routers[0]->GetCommonAnalogCursor() : nullptr;
+	UCommonInputSubsystem* Input = UCommonInputSubsystem::Get(Player);
+	if (!TestTrue(TEXT("CommonUI's action router, cursor and input"), Cursor && Input))
+	{
+		return false;
+	}
+
+	const TSharedRef<FSelectionTestState> State = MakeShared<FSelectionTestState>();
+	const TWeakPtr<FSelectionTestState> WeakState = State;
+	State->Page = SNew(SNativeWebUI).OnElementFocused_Lambda([WeakState](const FString& Id, ENativeWebUIFocusCause Cause) {
+		WeakState.Pin()->Reports.Add(Id + TEXT(":") + StaticEnum<ENativeWebUIFocusCause>()->GetNameStringByValue(static_cast<int64>(Cause)));
+	});
+	// The middle of the page, where CommonUI keeps its hidden cursor, is a button that the D-pad does not select.
+	State->Page->LoadMarkup(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/><style>
+		body { width: 100%; height: 100%; }
+		button { position: absolute; left: 0; width: 30%; height: 20%; }
+		#first { top: 0; }
+		#second { top: 25%; }
+		#middle { left: 40%; top: 40%; width: 60%; }
+		</style></head><body>
+		<button id="first" autofocus="">First</button>
+		<button id="second">Second</button>
+		<button id="middle">Middle</button>
+		</body></rml>)"));
+	State->Content = SNew(SBox).HAlign(HAlign_Left).VAlign(VAlign_Top)[SNew(SBox).WidthOverride(400).HeightOverride(300)[State->Page.ToSharedRef()]];
+	Viewport->AddViewportWidgetContent(State->Content.ToSharedRef(), 1000);
+
+	FSlateApplication& Slate = FSlateApplication::Get();
+	const int32 User = Player->GetSlateUser()->GetUserIndex();
+	State->FocusBefore = Slate.GetUserFocusedWidget(User);
+	State->CursorBefore = Slate.GetCursorPos();
+	State->InputTypeBefore = Input->GetCurrentInputType();
+	State->CaptureBefore = Viewport->GetMouseCaptureMode();
+	Viewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+	Slate.ReleaseAllPointerCapture(User);
+	if (!GEngine->GameViewportClientClass->IsChildOf<UCommonGameViewportClient>())
+	{
+		State->bRegisteredCursor = Slate.RegisterInputPreProcessor(Cursor, UCommonUIInputSettings::Get().GetAnalogCursorSettings().PreprocessorRegistrationInfo);
+	}
+	Input->SetCurrentInputType(ECommonInputType::Gamepad);
+	Slate.SetUserFocus(User, State->Page);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State, User] {
+		TestEqual(TEXT("The page reports the button that it selects as it loads"), State->Take(), FString(TEXT("first:Load")));
+		FSlateApplication& Slate = FSlateApplication::Get();
+		const FKeyEvent Down(EKeys::Gamepad_DPad_Down, FModifierKeysState(), User, false, 0, 0);
+		Slate.ProcessKeyDownEvent(Down);
+		Slate.ProcessKeyUpEvent(Down);
+		Slate.ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftY, FModifierKeysState(), User, false, 0, 0, 1.f));
+		Slate.ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftY, FModifierKeysState(), User, false, 0, 0, 0.f));
+
+		// CommonUI's hidden cursor in the middle of the page, as Slate sends it there, and moving, as the page would see it.
+		TestFalse(TEXT("CommonUI hides the cursor for the gamepad"), Slate.GetUser(User)->IsCursorVisible());
+		const FGeometry Geometry = State->Page->GetTickSpaceGeometry();
+		const FVector2D Middle = Geometry.GetAbsolutePositionAtCoordinates(FVector2D(0.5f, 0.5f));
+		Slate.ProcessMouseMoveEvent(FPointerEvent(User, FSlateApplication::CursorPointerIndex, Middle, Middle, TSet<FKey>(), EKeys::Invalid, 0,
+			FModifierKeysState()));
+		State->Page->OnMouseMove(Geometry, FPointerEvent(User, FSlateApplication::CursorPointerIndex, Middle + FVector2D(10, 0), Middle,
+			TSet<FKey>(), EKeys::Invalid, 0, FModifierKeysState()));
+	}, 0.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State, User, Cursor, Input = TWeakObjectPtr<UCommonInputSubsystem>(Input)] {
+		TestEqual(TEXT("The D-pad and the stick move the selection, and the hidden cursor reports nothing"), State->Take(),
+			FString(TEXT("second:Navigation,first:Navigation")));
+
+		FSlateApplication& Slate = FSlateApplication::Get();
+		if (Input.IsValid())
+		{
+			Input->SetCurrentInputType(State->InputTypeBefore);
+		}
+		if (State->bRegisteredCursor)
+		{
+			Slate.UnregisterInputPreProcessor(Cursor);
+		}
+		UGameViewportClient* Viewport = GEngine->GameViewport;
+		Viewport->RemoveViewportWidgetContent(State->Content.ToSharedRef());
+		Viewport->SetMouseCaptureMode(State->CaptureBefore);
+		Slate.SetCursorPos(State->CursorBefore);
+		if (State->FocusBefore)
+		{
+			Slate.SetUserFocus(User, State->FocusBefore);
+		}
+	}, 0.3f));
+	return true;
+}
+
 #endif

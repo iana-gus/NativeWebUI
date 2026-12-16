@@ -34,6 +34,11 @@ React components (rendered by Preact) -> QuickJS -> RmlUi elements, layout and s
 - **Gameplay data reaches markup as named JSON values.** One Blueprint node accepts any type, RmlUi's data binding shows it,
   and React reads the same values with `useValue`.
 - **Script events wait for the widget's next tick.** No script is running by then, so a handler can safely close the widget.
+- **The selection is reported at the widget's next tick too.** A listener notes RmlUi's `focus` and `blur` events and what caused
+  them, and the widget reads the selection once the call into RmlUi that changed it returns, so a change made in several steps is
+  one report. Waiting also reaches handlers bound after the widget is created, with the selection that its document makes as it
+  loads. The mouse is reported only for real moves, compared with its last position, since Slate also sends moves while the mouse
+  rests.
 - **Each document is drawn to a texture, which Slate shows like any image.** Gradients, shadows and rounded clipping need
   shaders and layers of their own, while clipping, fading and rotating the widget stay Slate's job. The cost is a texture
   as large as the widget.

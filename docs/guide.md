@@ -366,6 +366,17 @@ To learn *when* something changed, send an event from a script, or handle a clic
 around it that has one, so a click on the text inside `<button id="buy"><span>Buy</span></button>` reports `buy`. Buttons are also
 clicked with Enter, Space, or the gamepad's accept button when selected.
 
+### The selection
+
+**On Element Focused** gives the id of the element that the player reached, found as for clicks, and **Cause**: **Navigation** for
+the keys, D-pad and stick, **Mouse** for the mouse moving onto it or a click, **Script** for a script's `focus()`, and **Load** for
+the element that the document selects as it loads. Use it for a focus sound, played for **Navigation** and **Mouse**, or to show
+the description of the item the player is on.
+
+Only elements that the selection can reach count, such as buttons and form fields. The mouse counts only when it moves onto another
+element: a list scrolling under a resting mouse, and a hidden cursor, report nothing. The event runs on the widget's next tick. See
+[Following the selection](input.md#following-the-selection).
+
 ### Events from scripts
 
 Scripts call `sendEvent("name", value)`, and the widget calls **On UI Event** with the name on its next tick. If the event carried a
@@ -923,6 +934,7 @@ All of these belong to the Native Web UI widget.
 | **Set Element Material Color** | Function | Sets a vector parameter of an element's material, as a linear colour |
 | **Send UI Event** | Function | Sends a named event to the selected element, for scripts to receive. Returns true if one did |
 | **On Element Clicked** | Event | Gives the id of the clicked element, or of its nearest ancestor with an id |
+| **On Element Focused** | Event | Gives the id of the element that the selection or the mouse reached, and why, on the next tick |
 | **On UI Event** | Event | Gives the name of an event that a script sent |
 
 ### C++
@@ -938,7 +950,7 @@ All of these belong to the Native Web UI widget.
 
 | Member | Does |
 |---|---|
-| `DocumentPath`, `OnElementClicked`, `OnUIEvent` | Arguments, as for the UMG widget |
+| `DocumentPath`, `OnElementClicked`, `OnElementFocused`, `OnUIEvent` | Arguments, as for the UMG widget |
 | `Data` | Optional values to show, kept by you. See below |
 | `bool LoadDocument(const FString& Path)` | Shows a markup file |
 | `bool LoadMarkup(const FString& Markup)` | Shows markup from a string. Relative paths in it start at `Content` |

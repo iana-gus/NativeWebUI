@@ -9,6 +9,7 @@ The game and a screen talk through a small, fixed interface:
 | Game → screen | **Values** | **Set UI Value**, `SetValue` | `{{name}}`, `data-*`, `useValue`, `ui.getValue` |
 | Game → screen | **Events** | **Send UI Event**, the input asset's **Events** | `on<Name>`, `addEventListener` |
 | Screen → game | **Clicks** | **On Element Clicked** | An element with an `id` |
+| Screen → game | **Selection** | **On Element Focused** | A button or field with an `id` |
 | Screen → game | **Events** | **On UI Event**, then **Get UI Value** | `sendEvent`, `ui.sendEvent` |
 | Screen → game | **Fields** | **Get UI Value** | `data-value`, `data-checked` |
 | Game → screen | **Element functions** | **Set Element Text**, **Class**, **Style**, material parameters | An element with an `id` |
@@ -102,6 +103,27 @@ const weapon = useValue<{ itemName: string; ammo: number } | null>("weapon", nul
 too. It runs during the click, the same frame.
 
 Clicks suit markup-only screens. Give each button an id that says what it does, and handle them with **Switch on String**.
+
+### The selection
+
+**On Element Focused** tells the game which element the player is on: it runs when the selection moves to an element, or the mouse
+moves onto one. It gives the id, as clicks do, and **Cause**, the reason:
+
+| Cause | When |
+|---|---|
+| **Navigation** | The arrow keys, Tab, the D-pad or the stick moved the selection |
+| **Mouse** | The mouse moved onto the element, or a click or a touch selected it |
+| **Script** | A script selected it, as with `focus()` |
+| **Load** | The screen selected it as it opened, as with `autofocus` |
+
+Use it to play a focus sound, or to show the description of the item the player is on. Play the sound for **Navigation** and
+**Mouse** only, so that a screen selecting its first button by itself is silent.
+
+- Only elements that the selection can reach count: buttons and form fields, and other elements with `tab-index: auto`.
+- The mouse counts when it really moves onto another element. A list scrolling under a resting mouse, moving onto a button's own
+  text, and the cursor that a gamepad player cannot see report nothing. Clicking the element that the mouse is on reports it once.
+- It runs on the widget's next tick, as **On UI Event** does. That way it also reaches handlers bound after the widget is created,
+  with the element that a screen selects as it opens.
 
 ### `sendEvent`
 

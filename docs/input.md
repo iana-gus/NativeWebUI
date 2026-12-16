@@ -13,8 +13,9 @@ asset that names the input actions. The player's own key remapping applies to me
 4. [Setting up with C++ only](#setting-up-with-c-only)
 5. [Choosing the keys and buttons](#choosing-the-keys-and-buttons)
 6. [More buttons](#more-buttons)
-7. [The full data flow](#the-full-data-flow)
-8. [Troubleshooting](#troubleshooting)
+7. [Following the selection](#following-the-selection)
+8. [The full data flow](#the-full-data-flow)
+9. [Troubleshooting](#troubleshooting)
 
 ## What the widget does
 
@@ -291,7 +292,8 @@ Either way, add `NativeWebUICommonUI` to your module's dependencies in its `.Bui
 When the button is held or released, it goes where the press went, even if the press moved the focus to or from a document.
 
 While the player uses a gamepad, CommonUI also hides the cursor and moves it to the middle of the focused widget. A document ignores
-the moves of a hidden cursor, with or without the plugin, so the middle of the page shows no `:hover`.
+the moves of a hidden cursor, with or without the plugin, so the middle of the page shows no `:hover`, and
+[On Element Focused](#following-the-selection) does not report it.
 
 ## Choosing the keys and buttons
 
@@ -374,6 +376,57 @@ event, from the Widget Blueprint's **On Key Down**, or after anything that happe
   **Started**, or a **Pressed** trigger, so that holding the button sends one event. The input asset's **Events** have none of
   these limits.
 
+## Following the selection
+
+**On Element Focused** tells the game which element the player is on, with no script in the page. It runs when the selection moves
+to an element, or when the mouse moves onto one, and gives:
+
+- **Element Id**: the element's id, or that of its nearest ancestor with one, as **On Element Clicked** gives.
+- **Cause**: why it ran.
+
+  | Cause | When |
+  |---|---|
+  | **Navigation** | The arrow keys, Tab, the D-pad or the stick moved the selection, as the input asset maps them |
+  | **Mouse** | The mouse moved onto the element, or a click or a touch selected it |
+  | **Script** | A script selected it, with `focus()` or React's `autoFocus` once the page has loaded. Also when the page moves the selection itself, as when the selected element is removed |
+  | **Load** | The page selected it as it loaded, with `autofocus` or a script |
+
+A game typically plays its focus sound for **Navigation** and **Mouse**, and makes a list item the current one, to show its
+description, for any cause. **Load** lets a screen that selects its first button by itself stay silent.
+
+What counts:
+
+- Only elements that the selection can reach: those with `tab-index: auto`, which `Base.rcss` gives buttons and form fields. A
+  panel or label with an id is never reported, and moving within a button, as onto its text, is not a new element.
+- The mouse counts only when it moves. Content that scrolls or moves under a resting mouse, as a list does when the keys move the
+  selection, reports nothing until the mouse moves again. A hidden cursor reports nothing, such as the one CommonUI keeps in the
+  middle of the page while the player uses a gamepad.
+- A click on the element that the mouse is on selects it, but it was already reported when the mouse reached it, so it is not
+  reported again.
+- The selection moving to an element that cannot be reported, or to nothing, reports nothing.
+
+The event runs on the widget's next tick, when no script is running, so its handler may remove the widget. That way it also reaches
+handlers bound after the widget was created, as in **Event Construct**, with the element that the page selected as it loaded.
+
+In C++, bind it as the menu above binds **On UI Event**. `HandleElementFocused` is a `UFUNCTION()`, as `HandleUIEvent` is, and
+`FocusSound` a `USoundBase` property:
+
+```cpp
+#include "Kismet/GameplayStatics.h"
+
+Document->OnElementFocused.AddDynamic(this, &UMyMenu::HandleElementFocused);
+
+void UMyMenu::HandleElementFocused(const FString& ElementId, ENativeWebUIFocusCause Cause)
+{
+	if (Cause == ENativeWebUIFocusCause::Navigation || Cause == ENativeWebUIFocusCause::Mouse)
+	{
+		UGameplayStatics::PlaySound2D(this, FocusSound);
+	}
+}
+```
+
+`SNativeWebUI` has the same event, `OnElementFocused`. The cause is `ENativeWebUIFocusCause`, in `NativeWebUIEvents.h`.
+
 ## The full data flow
 
 ```mermaid
@@ -385,6 +438,7 @@ flowchart TD
     Widget --> RmlUi[Document]
     RmlUi -->|click, change, cancel, ...| Scripts[Scripts and React handlers]
     RmlUi -->|click on an element with an id| Clicked[On Element Clicked]
+    RmlUi -->|"selection or mouse on an element with an id, next tick"| Focused[On Element Focused]
     RmlUi -->|fields with data-value| Values[(Values)]
     Widget -->|"input the document did not use"| Around["On Key Down of the widgets around it,<br/>then the game's input"]
     Around -->|Send UI Event| Widget
@@ -392,6 +446,7 @@ flowchart TD
     Queue -->|next tick, value stored first| UIEvent[On UI Event]
     UIEvent --> Game([Your game code])
     Clicked --> Game
+    Focused --> Game
     Values -->|Get UI Value| Game
     Game -->|Set UI Value| Values
     Values -->|next tick| RmlUi
@@ -424,6 +479,8 @@ flowchart TD
      **Send UI Event**, the first script listener stops it.
    - **The widget's click listener** reports a `click` through **On Element Clicked** straight away, with the id of the clicked
      element or of its nearest ancestor that has one.
+   - **The widget notes where the selection and the mouse are.** When either reaches another element, it reports that element
+     through **On Element Focused** at its next tick, as [Following the selection](#following-the-selection) describes.
 7. **Fields change values.** A field with `data-value` or `data-checked` stores its new value at once.
 
 ### From the document to the game
@@ -446,6 +503,7 @@ flowchart TD
 |---|---|---|
 | Player | Document | The same frame |
 | Document click | **On Element Clicked** | The same frame, during the click |
+| Selection or mouse reaches an element | **On Element Focused** | The next tick of the widget |
 | Script `sendEvent` | **On UI Event** | The next tick of the widget |
 | Field with `data-value` | **Get UI Value** | At once |
 | **Set UI Value** | What the document shows | The next tick of the widget |
@@ -459,6 +517,8 @@ flowchart TD
 | The gamepad does nothing until the mouse is used | Nothing is selected. Give the first button `autofocus` |
 | With CommonUI, the accept button clicks the wrong element or the middle of the menu | Turn on **Native Web UI for CommonUI**. See [Games that use CommonUI](#games-that-use-commonui) |
 | The D-pad or arrow keys move focus out of the menu | Set the Native Web UI widget's **Navigation** to **Stop** |
+| A focus sound plays when a menu opens | **On Element Focused** reports the button that the menu selects as it opens, with **Load**. Play the sound for **Navigation** and **Mouse** only |
+| **On Element Focused** never reports an element | The element, or an ancestor, needs an id, and the element needs `tab-index: auto`, which buttons and form fields have in `Base.rcss`. The mouse counts only while the cursor shows and moves |
 | An element cannot be reached with the gamepad | Give it `tab-index: auto; nav: auto` in the stylesheet. `Base.rcss` gives it to buttons and form fields |
 | **On Key Down** does not see a button | The document used it. Only what the document does not use bubbles up, and keys that navigate never do: they become navigation |
 | Input actions do not run while the menu is open | **UI Only** mode stops them. Add the action to the input asset's **Events** to send it to the document, or use **Game and UI**, with **Trigger when Paused** if the game is paused |

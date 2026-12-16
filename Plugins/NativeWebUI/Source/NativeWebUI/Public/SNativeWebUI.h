@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "NativeWebUIEvents.h"
 #include "Widgets/SLeafWidget.h"
 
 class FJsonValue;
@@ -10,6 +11,7 @@ class FNativeWebUIData;
 class UNativeWebUIInputConfig;
 
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIElementClicked, const FString& /*ElementId*/);
+DECLARE_DELEGATE_TwoParams(FOnNativeWebUIElementFocused, const FString& /*ElementId*/, ENativeWebUIFocusCause /*Cause*/);
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIEvent, const FString& /*EventName*/);
 
 /** Slate widget that lays out and draws one markup document. */
@@ -21,6 +23,13 @@ public:
 		SLATE_ARGUMENT(FString, DocumentPath)
 		/** Called with the id of the clicked element, or of its nearest ancestor that has one. */
 		SLATE_EVENT(FOnNativeWebUIElementClicked, OnElementClicked)
+		/**
+		 * Called at the next tick when the selection moves to an element, or the mouse moves onto one, with the id of the element or
+		 * of its nearest ancestor that has one, and the reason. Only elements that the selection can reach count: those with
+		 * tab-index: auto, as Base.rcss gives buttons and form fields. Content moving under a resting mouse, and a hidden cursor, do
+		 * not count.
+		 */
+		SLATE_EVENT(FOnNativeWebUIElementFocused, OnElementFocused)
 		/** Called when a script sends an event. If it sent a value too, GetValue with the event's name returns it. */
 		SLATE_EVENT(FOnNativeWebUIEvent, OnUIEvent)
 		/** Optional. Values kept by the owner of this widget, so that they survive when it is created again. See NativeWebUIData.h. */
