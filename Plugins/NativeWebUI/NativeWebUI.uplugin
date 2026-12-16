@@ -6,6 +6,7 @@
 	"Description": "Build Unreal interfaces with web-style markup and stylesheets, rendered natively.",
 	"Category": "UI",
 	"CreatedBy": "iana-gus",
+	"FabURL": "com.epicgames.launcher://ue/Fab/product/98f1396c-ba77-4ebb-8033-5d4d2e80383c",
 	"EngineVersion": "5.8.0",
 	"EnabledByDefault": false,
 	"CanContainContent": true,

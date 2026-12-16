@@ -1,23 +1,23 @@
 /*
  * Shared styles for the screens that the test NativeWebUI.Showcase draws for the README's screenshots. See CONTRIBUTING.md.
- * Sizes are in pixels, because the screenshots are always 1280 by 720 pixels.
+ * Sizes are in dp: the screens are laid out at 1280 by 720 and drawn at 1.5 times that, 1920 by 1080 pixels.
  */
 
 @font-face { font-family: Display; src: /Engine/Slate/Fonts/Roboto-BoldCondensed.ttf; }
 @font-face { font-family: Light; src: /Engine/Slate/Fonts/Roboto-Light.ttf; }
 
-body { width: 1280px; height: 720px; font-size: 16px; color: #ece6da; background-color: #0b0f18; }
+body { width: 1280dp; height: 720dp; font-size: 16dp; color: #ece6da; background-color: #0b0f18; }
 
 /* A scene behind the UI: a dusk sky with coloured light. */
-#scene { position: absolute; left: 0; top: 0; width: 1280px; height: 720px;
+#scene { position: absolute; left: 0; top: 0; width: 1280dp; height: 720dp;
 	decorator: linear-gradient(to bottom, #1b2240, #3a2a4a 45%, #a3553a 75%, #24160f); }
-.light { position: absolute; border-radius: 300px; }
-#sun { left: 760px; top: 300px; width: 420px; height: 420px; decorator: radial-gradient(circle, #ffd27a, #ff8a3d80 40%, #ff8a3d00 70%); }
-#moon { left: 90px; top: 40px; width: 260px; height: 260px; decorator: radial-gradient(circle, #7fb2ff, #4a6cff60 40%, #4a6cff00 70%); }
-#ridge { position: absolute; left: 0; top: 520px; width: 1280px; height: 200px;
+.light { position: absolute; border-radius: 300dp; }
+#sun { left: 760dp; top: 300dp; width: 420dp; height: 420dp; decorator: radial-gradient(circle, #ffd27a, #ff8a3d80 40%, #ff8a3d00 70%); }
+#moon { left: 90dp; top: 40dp; width: 260dp; height: 260dp; decorator: radial-gradient(circle, #7fb2ff, #4a6cff60 40%, #4a6cff00 70%); }
+#ridge { position: absolute; left: 0; top: 520dp; width: 1280dp; height: 200dp;
 	decorator: linear-gradient(to bottom, #2a1a22, #0c0a10); }
-.peak { position: absolute; top: 470px; width: 260px; height: 260px; background-color: #2a1a22; transform: rotate(45deg); }
+.peak { position: absolute; top: 470dp; width: 260dp; height: 260dp; background-color: #2a1a22; transform: rotate(45deg); }
 
-.kicker { font-family: Display; font-size: 15px; letter-spacing: 4px; text-transform: uppercase; color: #ffb547; }
-h1 { font-family: Display; font-weight: normal; font-size: 40px; letter-spacing: 2px; text-transform: uppercase; margin: 4px 0 0 0; }
-.code { font-family: Roboto; font-size: 12px; color: #ffffffa0; margin-top: 8px; }
+.kicker { font-family: Display; font-size: 15dp; letter-spacing: 4dp; text-transform: uppercase; color: #ffb547; }
+h1 { font-family: Display; font-weight: normal; font-size: 40dp; letter-spacing: 2dp; text-transform: uppercase; margin: 4dp 0 0 0; }
+.code { font-family: Roboto; font-size: 12dp; color: #ffffffa0; margin-top: 8dp; }

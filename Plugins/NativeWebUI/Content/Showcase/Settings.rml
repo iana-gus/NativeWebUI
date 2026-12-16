@@ -4,57 +4,57 @@
 	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
 	<link type="text/rcss" href="Showcase.rcss"/>
 	<style>
-		#panel { position: absolute; left: 0; top: 0; width: 620px; height: 720px; padding: 40px 48px; box-sizing: border-box;
+		#panel { position: absolute; left: 0; top: 0; width: 620dp; height: 720dp; padding: 40dp 48dp; box-sizing: border-box;
 			decorator: linear-gradient(to right, #0a0e18f4, #0a0e18e0 80%, #0a0e1800); }
-		#tabs { display: flex; gap: 28px; margin: 22px 0 18px 0; border-bottom: 1px #ffffff18; }
-		.tab { padding-bottom: 10px; font-family: Display; font-size: 18px; letter-spacing: 3px; text-transform: uppercase; color: #8f887c; }
-		.tab.active { color: #ffffff; border-bottom: 2px #ffb547; }
+		#tabs { display: flex; gap: 28dp; margin: 22dp 0 18dp 0; border-bottom: 1dp #ffffff18; }
+		.tab { padding-bottom: 10dp; font-family: Display; font-size: 18dp; letter-spacing: 3dp; text-transform: uppercase; color: #8f887c; }
+		.tab.active { color: #ffffff; border-bottom: 2dp #ffb547; }
 
-		.setting { display: flex; align-items: center; height: 52px; border-bottom: 1px #ffffff12; }
-		.setting.focused { background-color: #ffb54712; border-left: 3px #ffb547; padding-left: 10px; }
-		.label { flex: 1; font-family: Display; font-size: 16px; letter-spacing: 2px; text-transform: uppercase; color: #b8b0a2; }
-		.value { width: 48px; text-align: right; font-family: Light; font-size: 18px; }
+		.setting { display: flex; align-items: center; height: 52dp; border-bottom: 1dp #ffffff12; }
+		.setting.focused { background-color: #ffb54712; border-left: 3dp #ffb547; padding-left: 10dp; }
+		.label { flex: 1; font-family: Display; font-size: 16dp; letter-spacing: 2dp; text-transform: uppercase; color: #b8b0a2; }
+		.value { width: 48dp; text-align: right; font-family: Light; font-size: 18dp; }
 
-		input[type=range] { width: 200px; height: 24px; }
-		slidertrack { height: 24px; decorator: linear-gradient(to bottom, #ffffff00 44%, #ffffff40 44%, #ffffff40 56%, #ffffff00 56%); }
-		sliderprogress { height: 24px; decorator: linear-gradient(to bottom, #ffb54700 44%, #ffb547 44%, #ffb547 56%, #ffb54700 56%); }
-		sliderbar { width: 14px; height: 14px; margin-top: 5px; border-radius: 7px; background-color: #ece6da; box-shadow: 0px 0px 8px #ffb547; }
+		input[type=range] { width: 200dp; height: 24dp; }
+		slidertrack { height: 24dp; decorator: linear-gradient(to bottom, #ffffff00 44%, #ffffff40 44%, #ffffff40 56%, #ffffff00 56%); }
+		sliderprogress { height: 24dp; decorator: linear-gradient(to bottom, #ffb54700 44%, #ffb547 44%, #ffb547 56%, #ffb54700 56%); }
+		sliderbar { width: 14dp; height: 14dp; margin-top: 5dp; border-radius: 7dp; background-color: #ece6da; box-shadow: 0dp 0dp 8dp #ffb547; }
 
-		input[type=checkbox] { width: 44px; height: 24px; border-radius: 12px; background-color: #ffffff20; }
+		input[type=checkbox] { width: 44dp; height: 24dp; border-radius: 12dp; background-color: #ffffff20; }
 		input[type=checkbox]:checked { background-color: #ffb547; }
-		.toggle { position: relative; width: 44px; height: 24px; margin-right: 48px; }
-		.knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 9px; background-color: #ece6da; pointer-events: none; }
-		.toggle.on .knob { left: 23px; }
+		.toggle { position: relative; width: 44dp; height: 24dp; margin-right: 48dp; }
+		.knob { position: absolute; top: 3dp; left: 3dp; width: 18dp; height: 18dp; border-radius: 9dp; background-color: #ece6da; pointer-events: none; }
+		.toggle.on .knob { left: 23dp; }
 
-		.choices { display: flex; gap: 6px; margin-right: 48px; }
-		.choice { padding: 6px 12px; border-radius: 4px; font-size: 14px; background-color: #ffffff10; color: #b8b0a2; }
+		.choices { display: flex; gap: 6dp; margin-right: 48dp; }
+		.choice { padding: 6dp 12dp; border-radius: 4dp; font-size: 14dp; background-color: #ffffff10; color: #b8b0a2; }
 		.choice.on { background-color: #ffb547; color: #10151f; }
 
-		select { width: 200px; height: 32px; margin-right: 48px; border-radius: 4px; background-color: #ffffff10; }
-		selectvalue { padding: 6px 10px; font-size: 15px; }
-		selectarrow { width: 24px; height: 32px; decorator: linear-gradient(to bottom, #ffb54700 45%, #ffb547 45%, #ffb547 55%, #ffb54700 55%); }
+		select { width: 200dp; height: 32dp; margin-right: 48dp; border-radius: 4dp; background-color: #ffffff10; }
+		selectvalue { padding: 6dp 10dp; font-size: 15dp; }
+		selectarrow { width: 24dp; height: 32dp; decorator: linear-gradient(to bottom, #ffb54700 45%, #ffb547 45%, #ffb547 55%, #ffb54700 55%); }
 
-		input[type=text] { box-sizing: border-box; width: 248px; height: 34px; padding: 6px 10px; font-family: Light; font-size: 17px;
-			border-bottom: 2px #ffb547; background-color: #ffffff10; }
+		input[type=text] { box-sizing: border-box; width: 248dp; height: 34dp; padding: 6dp 10dp; font-family: Light; font-size: 17dp;
+			border-bottom: 2dp #ffb547; background-color: #ffffff10; }
 
-		progress { display: block; width: 248px; height: 8px; border-radius: 4px; background-color: #ffffff20; }
-		progress fill { border-radius: 4px; decorator: linear-gradient(to right, #46c08a, #9be15d); }
+		progress { display: block; width: 248dp; height: 8dp; border-radius: 4dp; background-color: #ffffff20; }
+		progress fill { border-radius: 4dp; decorator: linear-gradient(to right, #46c08a, #9be15d); }
 
-		#buttons { display: flex; gap: 12px; margin-top: 26px; }
-		#buttons button { padding: 10px 22px; border-radius: 4px; font-family: Display; font-size: 16px; letter-spacing: 3px;
+		#buttons { display: flex; gap: 12dp; margin-top: 26dp; }
+		#buttons button { padding: 10dp 22dp; border-radius: 4dp; font-family: Display; font-size: 16dp; letter-spacing: 3dp;
 			text-transform: uppercase; background-color: #ffffff14; }
 		#buttons button.primary { background-color: #ffb547; color: #10151f; }
 
-		#note { position: absolute; left: 740px; top: 470px; width: 480px; font-family: Light; font-size: 20px; color: #ffffffe0;
-			font-effect: shadow(0px 2px #00000090); }
-		#note b { font-family: Display; font-weight: normal; letter-spacing: 1px; color: #ffd27a; }
+		#note { position: absolute; left: 740dp; top: 470dp; width: 480dp; font-family: Light; font-size: 20dp; color: #ffffffe0;
+			font-effect: shadow(0dp 2dp #00000090); }
+		#note b { font-family: Display; font-weight: normal; letter-spacing: 1dp; color: #ffd27a; }
 	</style>
 </head>
 <body>
 	<div id="scene"/>
 	<div id="moon" class="light"/>
 	<div id="sun" class="light"/>
-	<div class="peak" style="left: 420px; top: 500px"/><div class="peak" style="left: 980px; top: 490px"/>
+	<div class="peak" style="left: 420dp; top: 500dp"/><div class="peak" style="left: 980dp; top: 490dp"/>
 	<div id="ridge"/>
 
 	<div id="panel">

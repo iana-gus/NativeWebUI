@@ -1,0 +1,57 @@
+<rml>
+<!-- The Fab listing's thumbnail, drawn by NativeWebUI.Showcase. The plugin's name over a frosted glass menu. -->
+<head>
+	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
+	<link type="text/rcss" href="Showcase.rcss"/>
+	<style>
+		#title { position: absolute; left: 72dp; top: 150dp; width: 660dp; }
+		#title .kicker { font-size: 20dp; letter-spacing: 6dp; }
+		#title h1 { font-size: 96dp; letter-spacing: 3dp; margin-top: 10dp; }
+		#tagline { font-family: Light; font-size: 30dp; line-height: 40dp; margin-top: 18dp; color: #ece6dae8; }
+		#tagline span { font-family: Display; color: #ffb547; }
+		#chips { display: flex; flex-wrap: wrap; gap: 12dp; margin-top: 34dp; }
+		.chip { padding: 8dp 16dp; border-radius: 18dp; font-family: Display; font-size: 18dp; letter-spacing: 2dp;
+			text-transform: uppercase; background-color: #10151fc0; border: 1dp #ffffff30; }
+
+		#glass { position: absolute; left: 820dp; top: 140dp; width: 390dp; height: 440dp; padding: 32dp; box-sizing: border-box;
+			border-radius: 18dp; background-color: #ffffff14; border: 1dp #ffffff30; backdrop-filter: blur(14dp);
+			box-shadow: 0dp 14dp 36dp #00000070; }
+		#glass h2 { font-family: Display; font-weight: normal; font-size: 48dp; letter-spacing: 3dp; text-transform: uppercase; margin-top: 4dp; }
+		.item { margin-top: 14dp; padding: 12dp 18dp; font-family: Display; font-size: 24dp; letter-spacing: 3dp; text-transform: uppercase;
+			color: #b8b0a2; }
+		.item.selected { color: #ffffff; border-left: 4dp #ffb547; decorator: linear-gradient(to right, #ffb54760, #ffb54700); }
+		.stat { display: flex; justify-content: space-between; margin-top: 30dp; font-family: Display; font-size: 18dp;
+			letter-spacing: 2dp; text-transform: uppercase; }
+		.bar { height: 8dp; margin-top: 8dp; border-radius: 4dp; background-color: #ffffff20; }
+		.fill { height: 100%; width: 72%; border-radius: 4dp; decorator: linear-gradient(to right, #ffb547, #ff4f8b);
+			box-shadow: 0dp 0dp 12dp #ff4f8b80; }
+	</style>
+</head>
+<body>
+	<div id="scene"/>
+	<div id="moon" class="light"/>
+	<div id="sun" class="light"/>
+	<div class="peak" style="left: 80dp"/><div class="peak" style="left: 420dp; top: 500dp"/><div class="peak" style="left: 980dp; top: 490dp"/>
+	<div id="ridge"/>
+
+	<div id="title">
+		<div class="kicker">Unreal Engine plugin</div>
+		<h1>Native Web UI</h1>
+		<div id="tagline">Game UI in markup, stylesheets and React, drawn by Unreal. <span>No browser.</span></div>
+		<div id="chips">
+			<div class="chip">Flexbox</div><div class="chip">Gradients</div><div class="chip">SVG</div>
+			<div class="chip">Data binding</div><div class="chip">Gamepad</div>
+		</div>
+	</div>
+
+	<div id="glass">
+		<div class="kicker">Chapter II</div>
+		<h2>Paused</h2>
+		<div class="item selected">Resume</div>
+		<div class="item">Settings</div>
+		<div class="item">Quit</div>
+		<div class="stat"><span>Health</span><span>72</span></div>
+		<div class="bar"><div class="fill"/></div>
+	</div>
+</body>
+</rml>

@@ -18,18 +18,27 @@
 #include "SNativeWebUI.h"
 #include "SNativeWebUIInspector.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SWindow.h"
 
 namespace
 {
-	/** Shows a widget in a window of the given size until its fonts, images and materials are drawn, and saves the picture. */
+	/** The screens are laid out at 1280 by 720 and drawn at this scale, so the pictures are 1920 by 1080, the size Fab's gallery needs. */
+	constexpr float ShowcaseScale = 1.5f;
+
+	/**
+	 * Shows a widget, laid out at the given size and drawn at ShowcaseScale, until its fonts, images and materials are drawn, and
+	 * saves the picture.
+	 */
 	class FShowcaseWindow
 	{
 	public:
-		FShowcaseWindow(const TSharedRef<SWidget>& InContent, FVector2D Size) : Content(InContent)
+		FShowcaseWindow(const TSharedRef<SWidget>& InContent, FVector2D Size)
+			: Content(SNew(SDPIScaler).DPIScale(ShowcaseScale)[InContent])
 		{
-			Window = SNew(SWindow).ClientSize(Size).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false)
+			// Without SaneWindowPlacement(false), Slate shrinks a window larger than the screen.
+			Window = SNew(SWindow).ClientSize(Size * ShowcaseScale).SaneWindowPlacement(false).ScreenPosition(FVector2D::ZeroVector).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false)
 				.FocusWhenFirstShown(false)[Content];
 			FSlateApplication::Get().AddWindow(Window.ToSharedRef());
 		}
@@ -116,7 +125,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIShowcaseTest, "NativeWebUI.Showcase
 bool FNativeWebUIShowcaseTest::RunTest(const FString&)
 {
 	const FVector2D ScreenSize(1280, 720);
-	for (const TCHAR* Screen : { TEXT("Styles"), TEXT("Inventory"), TEXT("Settings"), TEXT("Languages") })
+	for (const TCHAR* Screen : { TEXT("Styles"), TEXT("Inventory"), TEXT("Settings"), TEXT("Languages"), TEXT("Thumbnail") })
 	{
 		const bool bIsInventory = FCString::Strcmp(Screen, TEXT("Inventory")) == 0;
 		TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);

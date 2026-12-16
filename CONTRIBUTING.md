@@ -50,9 +50,10 @@ Build\TestPackaged.bat $UE
 ### The README's screenshots
 
 The plugin tests draw most of the README's screenshots. `NativeWebUI.Showcase` loads the screens in
-`Plugins/NativeWebUI/Content/Showcase` at 1280 by 720 pixels, sets the inventory's values as a game would, draws the inspector beside
-it, and saves the pictures to `Saved/NativeWebUI/Showcase`. To change a screenshot, edit its screen, run the test alone, and save
-the picture as a JPEG of about 90% quality over the one in `docs/images`:
+`Plugins/NativeWebUI/Content/Showcase`, lays them out at 1280 by 720 and draws them at 1.5 times that, 1920 by 1080 pixels, the
+smallest size Fab's gallery takes. It sets the inventory's values as a game would, draws the inspector beside it, and saves the
+pictures to `Saved/NativeWebUI/Showcase`. Sizes in these screens are in `dp`, so that they scale. To change a screenshot, edit
+its screen, run the test alone, and save the picture as a JPEG of about 90% quality over the one in `docs/images`:
 
 ```powershell
 & "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" "-ExecCmds=Automation RunTests NativeWebUI.Showcase;Quit" -unattended -nosplash -stdout
@@ -65,8 +66,14 @@ the picture as a JPEG of about 90% quality over the one in `docs/images`:
 | `docs/images/forms.jpg` | `Settings.rml` |
 | `docs/images/languages.jpg` | `Languages.rml` |
 | `docs/images/inspector.jpg` | `Inventory.rml` with the inspector |
+| Fab's thumbnail | `Thumbnail.rml` |
 
-The HUD and pause menu pictures, `hud.jpg` and `pause-menu.png`, are screenshots of the demo while it runs.
+The HUD and pause menu pictures, `hud.jpg` and `pause-menu.png`, are `HUDAfter.png` and `PauseMenu.png` from the demo tests, run
+in the demo's level at 1920 by 1080:
+
+```powershell
+& "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\NativeWebUI.uproject" -game -windowed -ResX=1920 -ResY=1080 "-ExecCmds=Automation RunTests NativeWebUIDemo.HUD+NativeWebUIDemo.PauseMenu;Quit" -unattended -nosplash -stdout
+```
 
 There is no automatic build or test run for pull requests yet: Unreal is too large for hosted runners, and a self-hosted runner
 would run pull requests' code on a maintainer's computer. Run the tests yourself and say in the pull request which ones you ran.

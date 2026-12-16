@@ -4,16 +4,16 @@
 	<link type="text/rcss" href="/NativeWebUI/Base.rcss"/>
 	<link type="text/rcss" href="Showcase.rcss"/>
 	<style>
-		#shade { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; background-color: #05070cb0; }
-		#title { position: absolute; left: 48px; top: 36px; }
-		#cards { position: absolute; left: 48px; top: 130px; width: 1184px; display: flex; flex-wrap: wrap; gap: 16px; }
-		.card { width: 284px; height: 170px; padding: 18px; box-sizing: border-box; border-radius: 8px;
-			background-color: #10151fe0; border: 1px #ffffff18; }
-		.lang { font-family: Display; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: #ffb547; }
-		.heading { font-family: Display; font-size: 30px; margin: 6px 0 6px 0; color: #ffffff; }
-		.body { font-family: Light; font-size: 16px; color: #ece6dad0; }
-		#footer { position: absolute; left: 48px; top: 520px; width: 1184px; font-family: Light; font-size: 18px; color: #ece6dad0; }
-		#footer b { font-family: Display; font-weight: normal; color: #ffd27a; letter-spacing: 1px; }
+		#shade { position: absolute; left: 0; top: 0; width: 1280dp; height: 720dp; background-color: #05070cb0; }
+		#title { position: absolute; left: 48dp; top: 36dp; }
+		#cards { position: absolute; left: 48dp; top: 130dp; width: 1184dp; display: flex; flex-wrap: wrap; gap: 16dp; }
+		.card { width: 284dp; height: 170dp; padding: 18dp; box-sizing: border-box; border-radius: 8dp;
+			background-color: #10151fe0; border: 1dp #ffffff18; }
+		.lang { font-family: Display; font-size: 13dp; letter-spacing: 3dp; text-transform: uppercase; color: #ffb547; }
+		.heading { font-family: Display; font-size: 30dp; margin: 6dp 0 6dp 0; color: #ffffff; }
+		.body { font-family: Light; font-size: 16dp; color: #ece6dad0; }
+		#footer { position: absolute; left: 48dp; top: 520dp; width: 1184dp; font-family: Light; font-size: 18dp; color: #ece6dad0; }
+		#footer b { font-family: Display; font-weight: normal; color: #ffd27a; letter-spacing: 1dp; }
 	</style>
 </head>
 <body>
