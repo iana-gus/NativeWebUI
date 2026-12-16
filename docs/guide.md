@@ -377,6 +377,14 @@ Only elements that the selection can reach count, such as buttons and form field
 element: a list scrolling under a resting mouse, and a hidden cursor, report nothing. The event runs on the widget's next tick. See
 [Following the selection](input.md#following-the-selection).
 
+### Left and right on a setting
+
+A setting such as *Difficulty: < Normal >* can take left and right for itself. Style its element `nav-adjust: horizontal`, and left
+and right on it call **On Element Adjusted**, with its id, found as for clicks, and **Direction**, **Left** or **Right**, instead of
+moving the selection. The game changes the setting and sets the value that the element shows. The arrow keys, the D-pad and the
+stick adjust, and repeat while held as navigation does. Up and down still navigate, and text fields and sliders keep their keys. See
+[Left and right on a setting](input.md#left-and-right-on-a-setting).
+
 ### Events from scripts
 
 Scripts call `sendEvent("name", value)`, and the widget calls **On UI Event** with the name on its next tick. If the event carried a
@@ -497,6 +505,8 @@ To see which calls the plugin makes on Windows, which has no such keyboard, set 
 - Buttons can be selected with Tab and moved between with the arrow keys, D-pad and left stick, because `Base.rcss` gives them
   `tab-index: auto; nav: auto`. Form fields have it too. Give the same to other elements that should be selectable.
 - `nav: auto` moves to the nearest element in that direction. To choose the target yourself, use `nav-up: #id` and the like.
+- `nav-adjust: horizontal` keeps left and right on an element for the game, which **On Element Adjusted** receives, as for a
+  setting that changes with them.
 - Style the selected element with `:focus-visible`, which only applies when the keyboard or gamepad selected it, or with `:focus`.
 - `autofocus` in markup, or `autoFocus` in React, selects an element when it appears. An element selected while the document
   loads, by `autofocus` or a script, is scrolled into view once the widget is laid out at its size.
@@ -935,6 +945,7 @@ All of these belong to the Native Web UI widget.
 | **Send UI Event** | Function | Sends a named event to the selected element, for scripts to receive. Returns true if one did |
 | **On Element Clicked** | Event | Gives the id of the clicked element, or of its nearest ancestor with an id |
 | **On Element Focused** | Event | Gives the id of the element that the selection or the mouse reached, and why, on the next tick |
+| **On Element Adjusted** | Event | Gives the id of a selected element styled `nav-adjust: horizontal` when left or right is pressed on it, and which |
 | **On UI Event** | Event | Gives the name of an event that a script sent |
 
 ### C++
@@ -950,7 +961,7 @@ All of these belong to the Native Web UI widget.
 
 | Member | Does |
 |---|---|
-| `DocumentPath`, `OnElementClicked`, `OnElementFocused`, `OnUIEvent` | Arguments, as for the UMG widget |
+| `DocumentPath`, `OnElementClicked`, `OnElementFocused`, `OnElementAdjusted`, `OnUIEvent` | Arguments, as for the UMG widget |
 | `Data` | Optional values to show, kept by you. See below |
 | `bool LoadDocument(const FString& Path)` | Shows a markup file |
 | `bool LoadMarkup(const FString& Markup)` | Shows markup from a string. Relative paths in it start at `Content` |

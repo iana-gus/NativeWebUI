@@ -10,6 +10,7 @@ The game and a screen talk through a small, fixed interface:
 | Game → screen | **Events** | **Send UI Event**, the input asset's **Events** | `on<Name>`, `addEventListener` |
 | Screen → game | **Clicks** | **On Element Clicked** | An element with an `id` |
 | Screen → game | **Selection** | **On Element Focused** | A button or field with an `id` |
+| Screen → game | **Left and right** | **On Element Adjusted** | An element with an `id` and `nav-adjust: horizontal` |
 | Screen → game | **Events** | **On UI Event**, then **Get UI Value** | `sendEvent`, `ui.sendEvent` |
 | Screen → game | **Fields** | **Get UI Value** | `data-value`, `data-checked` |
 | Game → screen | **Element functions** | **Set Element Text**, **Class**, **Style**, material parameters | An element with an `id` |
@@ -124,6 +125,31 @@ Use it to play a focus sound, or to show the description of the item the player 
   text, and the cursor that a gamepad player cannot see report nothing. Clicking the element that the mouse is on reports it once.
 - It runs on the widget's next tick, as **On UI Event** does. That way it also reaches handlers bound after the widget is created,
   with the element that a screen selects as it opens.
+
+### Left and right
+
+A setting such as *Difficulty: < Normal >* changes with left and right, instead of letting them move the selection. Give its
+element `nav-adjust: horizontal`:
+
+```html
+<style>.option { nav-adjust: horizontal; }</style>
+<button id="difficulty" class="option">Difficulty: {{difficulty}}</button>
+```
+
+Left and right on it then call **On Element Adjusted** with the id, as clicks give it, and **Direction**, **Left** or **Right**. The
+selection stays. The game changes the setting and sets the value that the element shows:
+
+```
+On Element Adjusted (Element Id, Direction)
+  Switch on String: Element Id
+    "difficulty" → previous or next difficulty → Set UI Value "difficulty"
+```
+
+- The arrow keys, the D-pad and the stick adjust. Held, they repeat as often as they would move the selection.
+- Up and down still move the selection. Elements without `nav-adjust` navigate as before.
+- Text fields keep left and right for their cursor, and sliders (`<input type="range">`) for their value, with or without it.
+- It runs during the key press, the same frame, as clicks do.
+- The mouse does not adjust. For it, add arrows with ids of their own, which **On Element Clicked** reports.
 
 ### `sendEvent`
 

@@ -12,6 +12,7 @@ class UNativeWebUIInputConfig;
 
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIElementClicked, const FString& /*ElementId*/);
 DECLARE_DELEGATE_TwoParams(FOnNativeWebUIElementFocused, const FString& /*ElementId*/, ENativeWebUIFocusCause /*Cause*/);
+DECLARE_DELEGATE_TwoParams(FOnNativeWebUIElementAdjusted, const FString& /*ElementId*/, ENativeWebUIAdjustDirection /*Direction*/);
 DECLARE_DELEGATE_OneParam(FOnNativeWebUIEvent, const FString& /*EventName*/);
 
 /** Slate widget that lays out and draws one markup document. */
@@ -30,6 +31,12 @@ public:
 		 * not count.
 		 */
 		SLATE_EVENT(FOnNativeWebUIElementFocused, OnElementFocused)
+		/**
+		 * Called when left or right is pressed on a selected element styled nav-adjust: horizontal, which then keeps the selection, with
+		 * the id of the element or of its nearest ancestor that has one. The arrow keys, the D-pad and the stick; held, they repeat as
+		 * navigation does. Text fields and sliders keep their keys.
+		 */
+		SLATE_EVENT(FOnNativeWebUIElementAdjusted, OnElementAdjusted)
 		/** Called when a script sends an event. If it sent a value too, GetValue with the event's name returns it. */
 		SLATE_EVENT(FOnNativeWebUIEvent, OnUIEvent)
 		/** Optional. Values kept by the owner of this widget, so that they survive when it is created again. See NativeWebUIData.h. */

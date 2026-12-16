@@ -192,6 +192,12 @@ TSharedRef<SWidget> UNativeWebUIWidget::RebuildWidget()
 				This->OnElementFocused.Broadcast(ElementId, Cause);
 			}
 		})
+		.OnElementAdjusted_Lambda([WeakThis = TWeakObjectPtr<UNativeWebUIWidget>(this)](const FString& ElementId, ENativeWebUIAdjustDirection Direction) {
+			if (UNativeWebUIWidget* This = WeakThis.Get())
+			{
+				This->OnElementAdjusted.Broadcast(ElementId, Direction);
+			}
+		})
 		.OnUIEvent_Lambda([WeakThis = TWeakObjectPtr<UNativeWebUIWidget>(this)](const FString& EventName) {
 			if (UNativeWebUIWidget* This = WeakThis.Get())
 			{

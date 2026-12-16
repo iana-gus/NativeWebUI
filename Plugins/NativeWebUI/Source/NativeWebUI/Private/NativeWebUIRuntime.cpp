@@ -253,6 +253,10 @@ FNativeWebUIRuntime::FNativeWebUIRuntime()
 	Rml::SetFileInterface(Files.Get());
 	Rml::SetRenderInterface(Renderer.Get());
 	verify(Rml::Initialise());
+	// As RmlUi's nav-left and nav-right, it belongs to the element that the selection reaches and is not inherited.
+	NavAdjustProperty = Rml::StyleSheetSpecification::RegisterProperty("nav-adjust", "none", false)
+		.AddParser("keyword", "none, horizontal")
+		.GetId();
 	Rml::Factory::RegisterElementInstancer("body", DocumentInstancer.Get());
 	Materials = MakeUnique<FNativeWebUIMaterials>(*Renderer);
 }

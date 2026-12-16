@@ -14,8 +14,9 @@ asset that names the input actions. The player's own key remapping applies to me
 5. [Choosing the keys and buttons](#choosing-the-keys-and-buttons)
 6. [More buttons](#more-buttons)
 7. [Following the selection](#following-the-selection)
-8. [The full data flow](#the-full-data-flow)
-9. [Troubleshooting](#troubleshooting)
+8. [Left and right on a setting](#left-and-right-on-a-setting)
+9. [The full data flow](#the-full-data-flow)
+10. [Troubleshooting](#troubleshooting)
 
 ## What the widget does
 
@@ -24,7 +25,7 @@ asset that names the input actions. The player's own key remapping applies to me
 | Mouse | Hovering, pressing, clicking, double clicks and dragging go to the element under the pointer. The wheel scrolls elements with `overflow: auto`. A hidden cursor hovers nothing |
 | Typed text | Goes to the selected text field, including text from input methods for Chinese, Japanese and Korean |
 | Keys | Arrows, Tab, Enter, Space, Escape, Backspace, Delete, Insert, Home, End, Page Up and Page Down go to the document. With Ctrl, A, C, V, X, Y and Z select, copy, paste, cut, redo and undo in text fields |
-| Navigation: arrow keys, D-pad, left stick | Selects the nearest element in that direction. A selected slider moves instead, and a selected text field is left |
+| Navigation: arrow keys, D-pad, left stick | Selects the nearest element in that direction. A selected slider moves instead, and a selected text field is left. Left and right on an element styled `nav-adjust: horizontal` call **On Element Adjusted** instead |
 | **Accept**: the gamepad's accept button | Clicks the selected element, as Enter does |
 | **Back**: Escape, the gamepad's back button | Sends a `cancel` event to the selected element. React's `onCancel` receives it |
 
@@ -427,6 +428,52 @@ void UMyMenu::HandleElementFocused(const FString& ElementId, ENativeWebUIFocusCa
 
 `SNativeWebUI` has the same event, `OnElementFocused`. The cause is `ENativeWebUIFocusCause`, in `NativeWebUIEvents.h`.
 
+## Left and right on a setting
+
+A menu's settings often change with left and right, as *Difficulty: < Normal >*, while up and down move between them. Give such an
+element `nav-adjust: horizontal` in the stylesheet:
+
+```css
+.option { nav-adjust: horizontal; }
+```
+
+Left and right on the selected element then call **On Element Adjusted** instead of moving the selection, with:
+
+- **Element Id**: the element's id, or that of its nearest ancestor with one, as **On Element Clicked** gives.
+- **Direction**: **Left** or **Right**.
+
+The game changes the setting, and sets the value that the element shows with **Set UI Value**.
+
+- The arrow keys, the D-pad and the left stick adjust, as the input asset maps them. Held, they repeat as they would move the
+  selection: the platform repeats a held key or D-pad button, and Slate a held stick, faster the further it is pushed.
+- The property belongs to the element that the selection reaches, usually a button, and is not inherited. `none` is the default.
+- Up and down still move the selection, and elements without the property navigate as before.
+- Text fields keep left and right for their cursor, and sliders (`<input type="range">`) for their value, with or without it.
+- A script's own key listener on the element, such as React's `onKeyDown`, has the key first, and can stop it.
+- An element with the property keeps the selection even if neither it nor an ancestor has an id, but then nothing is reported.
+- The mouse does not adjust. For it, add arrows with ids of their own, which **On Element Clicked** reports.
+
+The event runs during the key press, the same frame, as **On Element Clicked** does.
+
+In C++, bind it as **On Element Focused** above. `HandleElementAdjusted` is a `UFUNCTION()`, and `Difficulty` an `int32` member:
+
+```cpp
+#include "Dom/JsonValue.h"
+
+Document->OnElementAdjusted.AddDynamic(this, &UMyMenu::HandleElementAdjusted);
+
+void UMyMenu::HandleElementAdjusted(const FString& ElementId, ENativeWebUIAdjustDirection Direction)
+{
+	if (ElementId == TEXT("difficulty"))
+	{
+		Difficulty = FMath::Clamp(Difficulty + (Direction == ENativeWebUIAdjustDirection::Right ? 1 : -1), 0, 2);
+		Document->SetValue(TEXT("difficulty"), MakeShared<FJsonValueNumber>(Difficulty));
+	}
+}
+```
+
+`SNativeWebUI` has the same event, `OnElementAdjusted`. The direction is `ENativeWebUIAdjustDirection`, in `NativeWebUIEvents.h`.
+
 ## The full data flow
 
 ```mermaid
@@ -439,6 +486,7 @@ flowchart TD
     RmlUi -->|click, change, cancel, ...| Scripts[Scripts and React handlers]
     RmlUi -->|click on an element with an id| Clicked[On Element Clicked]
     RmlUi -->|"selection or mouse on an element with an id, next tick"| Focused[On Element Focused]
+    RmlUi -->|"left or right on an element with nav-adjust"| Adjusted[On Element Adjusted]
     RmlUi -->|fields with data-value| Values[(Values)]
     Widget -->|"input the document did not use"| Around["On Key Down of the widgets around it,<br/>then the game's input"]
     Around -->|Send UI Event| Widget
@@ -447,6 +495,7 @@ flowchart TD
     UIEvent --> Game([Your game code])
     Clicked --> Game
     Focused --> Game
+    Adjusted --> Game
     Values -->|Get UI Value| Game
     Game -->|Set UI Value| Values
     Values -->|next tick| RmlUi
@@ -468,7 +517,8 @@ flowchart TD
    - **Events**: a key mapped to an action in the asset's **Events** sends its event to the selected element. If no script handles
      it, it goes on.
 4. **The document responds.** RmlUi moves the selection to the nearest element with `nav: auto`, moves a selected slider, or clicks
-   an element with `tab-index: auto`. A mouse press and release on the same element clicks it.
+   an element with `tab-index: auto`. A mouse press and release on the same element clicks it. Left and right on an element styled
+   `nav-adjust: horizontal` do not move the selection: step 6 reports them.
 5. **What the document did not use bubbles up** to the widgets around it, in **On Key Down**, and then to the game, as with any
    widget. Keys that navigate do not: the widget turns them into navigation, which step 3 describes.
 
@@ -479,6 +529,9 @@ flowchart TD
      **Send UI Event**, the first script listener stops it.
    - **The widget's click listener** reports a `click` through **On Element Clicked** straight away, with the id of the clicked
      element or of its nearest ancestor that has one.
+   - **The widget's key listener** takes left and right on a selected element styled `nav-adjust: horizontal`, before RmlUi would
+     navigate with them, and reports them through **On Element Adjusted** straight away, as
+     [Left and right on a setting](#left-and-right-on-a-setting) describes.
    - **The widget notes where the selection and the mouse are.** When either reaches another element, it reports that element
      through **On Element Focused** at its next tick, as [Following the selection](#following-the-selection) describes.
 7. **Fields change values.** A field with `data-value` or `data-checked` stores its new value at once.
@@ -504,6 +557,7 @@ flowchart TD
 | Player | Document | The same frame |
 | Document click | **On Element Clicked** | The same frame, during the click |
 | Selection or mouse reaches an element | **On Element Focused** | The next tick of the widget |
+| Left or right on an element with `nav-adjust` | **On Element Adjusted** | The same frame, during the key press |
 | Script `sendEvent` | **On UI Event** | The next tick of the widget |
 | Field with `data-value` | **Get UI Value** | At once |
 | **Set UI Value** | What the document shows | The next tick of the widget |
@@ -519,6 +573,8 @@ flowchart TD
 | The D-pad or arrow keys move focus out of the menu | Set the Native Web UI widget's **Navigation** to **Stop** |
 | A focus sound plays when a menu opens | **On Element Focused** reports the button that the menu selects as it opens, with **Load**. Play the sound for **Navigation** and **Mouse** only |
 | **On Element Focused** never reports an element | The element, or an ancestor, needs an id, and the element needs `tab-index: auto`, which buttons and form fields have in `Base.rcss`. The mouse counts only while the cursor shows and moves |
+| Left and right move the selection away from a setting | Give the setting's element `nav-adjust: horizontal`. See [Left and right on a setting](#left-and-right-on-a-setting) |
+| **On Element Adjusted** never runs | The selected element itself needs `nav-adjust: horizontal`, which is not inherited, and it or an ancestor needs an id. Text fields and sliders keep their keys |
 | An element cannot be reached with the gamepad | Give it `tab-index: auto; nav: auto` in the stylesheet. `Base.rcss` gives it to buttons and form fields |
 | **On Key Down** does not see a button | The document used it. Only what the document does not use bubbles up, and keys that navigate never do: they become navigation |
 | Input actions do not run while the menu is open | **UI Only** mode stops them. Add the action to the input asset's **Events** to send it to the document, or use **Game and UI**, with **Trigger when Paused** if the game is paused |

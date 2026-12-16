@@ -39,6 +39,10 @@ React components (rendered by Preact) -> QuickJS -> RmlUi elements, layout and s
   one report. Waiting also reaches handlers bound after the widget is created, with the selection that its document makes as it
   loads. The mouse is reported only for real moves, compared with its last position, since Slate also sends moves while the mouse
   rests.
+- **`nav-adjust` is a style property, not an attribute.** It sits beside RmlUi's `nav-left` and `nav-right`, works from classes,
+  and is not inherited. The widget's listener on the document takes left and right before RmlUi's own navigation, which runs after
+  every listener, and reports them at once, as clicks are. Every way of navigating, keys, D-pad and stick, reaches the document as an
+  arrow key, so it repeats as navigation does. Text fields are skipped, and sliders take the keys before the document's listeners.
 - **Each document is drawn to a texture, which Slate shows like any image.** Gradients, shadows and rounded clipping need
   shaders and layers of their own, while clipping, fading and rotating the widget stay Slate's job. The cost is a texture
   as large as the widget.

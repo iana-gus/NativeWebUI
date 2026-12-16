@@ -289,6 +289,11 @@ option:hover { background-color: #2f6fed; }
 
 `Base.rcss` lets the keyboard and gamepad reach buttons and form fields. For other elements, add `tab-index: auto; nav: auto`.
 
+`nav-adjust: horizontal`, which the plugin adds to RmlUi's properties, gives left and right on a selected element to the game
+instead of moving the selection: the widget's **On Element Adjusted** receives them, for a setting that changes with them. Up and
+down still navigate. It is not inherited, and text fields and sliders keep their keys. See
+[Left and right on a setting](input.md#left-and-right-on-a-setting).
+
 ## All properties
 
 | Group | Properties |
@@ -299,6 +304,6 @@ option:hover { background-color: #2f6fed; }
 | Look | `background-color` `border` `border-radius` `box-shadow` `decorator` `image-color` `opacity` `filter` `backdrop-filter` `mask-image` |
 | Text | `color` `font-family` `font-size` `font-weight` `font-style` `font-kerning` `font-effect` `line-height` `letter-spacing` `text-align` `text-decoration` `text-transform` `text-overflow` `white-space` `word-break` `caret-color` |
 | Movement | `transition` `animation` `transform` `transform-origin` `perspective` `perspective-origin` |
-| Input | `cursor` (`pointer` or `text`) `pointer-events` `focus` `tab-index` `nav` `drag` `overscroll-behavior` `scrollbar-margin` |
+| Input | `cursor` (`pointer` or `text`) `pointer-events` `focus` `tab-index` `nav` `nav-adjust` `drag` `overscroll-behavior` `scrollbar-margin` |
 
 RmlUi's [RCSS documentation](https://mikke89.github.io/RmlUiDoc/pages/rcss.html) explains each one in detail.

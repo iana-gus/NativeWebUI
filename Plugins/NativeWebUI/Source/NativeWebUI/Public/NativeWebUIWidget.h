@@ -15,6 +15,7 @@ class UNativeWebUIInputConfig;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIElementClickedEvent, const FString&, ElementId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FNativeWebUIElementFocusedEvent, const FString&, ElementId, ENativeWebUIFocusCause, Cause);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FNativeWebUIElementAdjustedEvent, const FString&, ElementId, ENativeWebUIAdjustDirection, Direction);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FNativeWebUIScriptEvent, const FString&, EventName);
 
 /** UMG widget that displays a markup document. Give it a size through its slot; it has no intrinsic size. */
@@ -46,6 +47,14 @@ public:
 	 */
 	UPROPERTY(BlueprintAssignable, Category = "Native Web UI")
 	FNativeWebUIElementFocusedEvent OnElementFocused;
+
+	/**
+	 * Called when left or right is pressed on a selected element styled nav-adjust: horizontal, with the id of the element or of its
+	 * nearest ancestor that has one. The selection stays, so the game can change the setting the element shows. The arrow keys, the
+	 * D-pad and the stick; held, they repeat as navigation does. Text fields and sliders keep their keys.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Native Web UI")
+	FNativeWebUIElementAdjustedEvent OnElementAdjusted;
 
 	/** Called when a React component uses sendEvent. If it sent a value too, read it with Get UI Value and the event's name. */
 	UPROPERTY(BlueprintAssignable, Category = "Native Web UI", meta = (DisplayName = "On UI Event"))

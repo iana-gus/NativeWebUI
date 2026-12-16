@@ -25,6 +25,7 @@
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/PolyglotTextData.h"
 #include "Internationalization/TextLocalizationManager.h"
+#include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
@@ -568,6 +569,168 @@ bool FNativeWebUISlateNavigationTest::RunTest(const FString&)
 		Press(EKeys::Down);
 		TestTrue(TEXT("and so does an arrow key"), Below->HasUserFocus(0).IsSet());
 	}
+	FSlateApplication::Get().DestroyWindowImmediately(Window);
+	if (FocusBefore)
+	{
+		FSlateApplication::Get().SetUserFocus(0, FocusBefore);
+	}
+	return true;
+}
+
+/**
+ * Left and right on an element styled nav-adjust: horizontal report it with the direction instead of moving the selection: the arrow
+ * keys, the D-pad and the stick, and while held, as often as they move the selection elsewhere. Up and down still move the selection,
+ * other elements navigate as before, and text fields keep their keys.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIElementAdjustedTest, "NativeWebUI.ElementAdjusted",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter)
+bool FNativeWebUIElementAdjustedTest::RunTest(const FString&)
+{
+	TArray<FString> Adjusted;
+	TArray<FString> Selected;
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI)
+		.OnElementAdjusted_Lambda([&](const FString& Id, ENativeWebUIAdjustDirection Direction) {
+			Adjusted.Add(Id + TEXT(":") + StaticEnum<ENativeWebUIAdjustDirection>()->GetNameStringByValue(static_cast<int64>(Direction)));
+		})
+		.OnElementFocused_Lambda([&](const FString& Id, ENativeWebUIFocusCause) { Selected.Add(Id); });
+	// The adjustable buttons have others to their left and right, where navigation would go. The row's buttons count how often the
+	// selection moves along it.
+	Widget->LoadMarkup(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/><style>
+		body { width: 400px; height: 200px; }
+		button, input { display: block; height: 30px; }
+		.adjust { nav-adjust: horizontal; }
+		.line { display: flex; }
+		.line button { width: 100px; margin-right: 20px; }
+		#row button { width: 20px; margin-right: 10px; }
+		</style><script>
+			ui.document.addEventListener("pickvolume", () => ui.getElementById("volume").focus());
+			ui.document.addEventListener("pickrow", () => ui.getElementById("b0").focus());
+		</script></head><body>
+		<div class="line"><button id="back"/><button id="volume" class="adjust" autofocus="">Volume</button><button id="reset"/></div>
+		<div id="quality" class="line"><button id="low"/><button class="adjust">Quality</button><button id="high"/></div>
+		<div id="row" class="line">
+			<button id="b0"/><button id="b1"/><button id="b2"/><button id="b3"/><button id="b4"/>
+			<button id="b5"/><button id="b6"/><button id="b7"/><button id="b8"/><button id="b9"/>
+		</div>
+		<input id="name" class="adjust" type="text" data-value="player" value="Ann"/>
+		</body></rml>)"));
+	const FGeometry Geometry = MakePageGeometry();
+	// Delivers the selection's reports, at the widget's tick, and returns what was reported since the last call.
+	const auto Take = [&](TArray<FString>& Reports) {
+		Widget->Tick(Geometry, 0, 0);
+		const FString Taken = FString::Join(Reports, TEXT(","));
+		Reports.Reset();
+		return Taken;
+	};
+	const auto Count = [&](TArray<FString>& Reports) {
+		Widget->Tick(Geometry, 0, 0);
+		const int32 Num = Reports.Num();
+		Reports.Reset();
+		return Num;
+	};
+	// Presses a key and holds it for as many repeats, as the platform sends them. Returns true if the widget used every press.
+	const auto Press = [&](const FKey& Key, int32 Repeats = 0) {
+		bool bUsed = true;
+		for (int32 Index = 0; Index <= Repeats; ++Index)
+		{
+			bUsed &= Widget->OnKeyDown(Geometry, FKeyEvent(Key, FModifierKeysState(), 0, Index > 0, 0, 0)).IsEventHandled();
+		}
+		Widget->OnKeyUp(Geometry, FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0));
+		return bUsed;
+	};
+	const auto Navigate = [&](EUINavigation Direction) {
+		return Widget->OnNavigation(Geometry, FNavigationEvent(FModifierKeysState(), 0, Direction, ENavigationGenesis::Controller)).GetBoundaryRule();
+	};
+
+	TestEqual(TEXT("The document selects the volume"), Take(Selected), FString(TEXT("volume")));
+	TestTrue(TEXT("The right arrow key is used"), Press(EKeys::Right, 2));
+	TestEqual(TEXT("to adjust it, again while held"), Take(Adjusted), FString(TEXT("volume:Right,volume:Right,volume:Right")));
+	Press(EKeys::Left);
+	TestEqual(TEXT("and so is the left one"), Take(Adjusted), FString(TEXT("volume:Left")));
+	TestEqual(TEXT("The gamepad's right is used"), Navigate(EUINavigation::Right), EUINavigationRule::Stop);
+	Navigate(EUINavigation::Left);
+	TestEqual(TEXT("to adjust it too"), Take(Adjusted), FString(TEXT("volume:Right,volume:Left")));
+	TestEqual(TEXT("The selection stays"), Take(Selected), FString());
+
+	Navigate(EUINavigation::Down);
+	TestEqual(TEXT("The gamepad's down moves the selection"), Take(Selected), FString(TEXT("quality")));
+	Press(EKeys::Left);
+	TestEqual(TEXT("An element without an id reports its nearest ancestor's"), Take(Adjusted), FString(TEXT("quality:Left")));
+	Press(EKeys::Up);
+	TestEqual(TEXT("The up arrow key moves the selection"), Take(Selected), FString(TEXT("volume")));
+
+	Widget->SendEvent(TEXT("pickRow"));
+	Take(Selected);
+	Press(EKeys::Right);
+	Navigate(EUINavigation::Right);
+	TestEqual(TEXT("Elements without nav-adjust navigate with left and right"), Take(Selected), FString(TEXT("b1,b2")));
+	TestEqual(TEXT("and report nothing"), Take(Adjusted), FString());
+
+	Navigate(EUINavigation::Down);
+	TestEqual(TEXT("Below the row, the text field"), Take(Selected), FString(TEXT("name")));
+	Press(EKeys::End);
+	TestTrue(TEXT("A text field styled nav-adjust uses the left arrow key"), Press(EKeys::Left));
+	Widget->OnKeyChar(Geometry, FCharacterEvent(TEXT('X'), FModifierKeysState(), 0, false));
+	const TSharedPtr<FJsonValue> Typed = Widget->GetValue(TEXT("player"));
+	TestEqual(TEXT("for its cursor"), Typed ? Typed->AsString() : FString(), FString(TEXT("AnXn")));
+	TestEqual(TEXT("and reports nothing"), Take(Adjusted), FString());
+	TestEqual(TEXT("The gamepad still leaves it"), Navigate(EUINavigation::Up), EUINavigationRule::Stop);
+	TestTrue(TEXT("to the row"), Take(Selected).StartsWith(TEXT("b")));
+
+	// Through Slate, held, the D-pad and the stick adjust as often as they move the selection along the row. Slate repeats the stick
+	// from the time since its last step, which the test sets as frames would.
+	const TSharedPtr<SWidget> FocusBefore = FSlateApplication::Get().GetUserFocusedWidget(0);
+	TSharedRef<SWindow> Window = SNew(SWindow)
+		.ClientSize(FVector2D(400, 200)).AdjustInitialSizeAndPositionForDPIScale(false).CreateTitleBar(false).FocusWhenFirstShown(false)
+		.ActivationPolicy(EWindowActivationPolicy::Never)
+		[
+			SNew(SNativeWebUITestKeySink)[Widget]
+		];
+	FSlateApplication::Get().AddWindow(Window);
+	const double TimeBefore = FApp::GetCurrentTime();
+	const auto HoldDPad = [](const FKey& Key) {
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(Key, FModifierKeysState(), 0, Index > 0, 0, 0));
+		}
+		FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0));
+	};
+	const auto HoldStick = [TimeBefore](float Value) {
+		for (int32 Frame = 0; Frame <= 15; ++Frame)
+		{
+			FApp::SetCurrentTime(TimeBefore + Frame * 0.04);
+			FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), 0, false, 0, 0, Value));
+		}
+		FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), 0, false, 0, 0, 0.f));
+	};
+	FSlateApplication::Get().SetUserFocus(0, Widget);
+	if (TestTrue(TEXT("The document has focus"), Widget->HasUserFocus(0).IsSet()))
+	{
+		Widget->SendEvent(TEXT("pickRow"));
+		Count(Selected);
+		HoldStick(1.f);
+		const int32 Steps = Count(Selected);
+		TestTrue(TEXT("Held, the stick moves the selection again and again"), Steps > 2);
+		Widget->SendEvent(TEXT("pickVolume"));
+		Count(Selected);
+		HoldStick(1.f);
+		TestEqual(TEXT("and adjusts as often"), Count(Adjusted), Steps);
+		HoldStick(-1.f);
+		TArray<FString> Lefts;
+		Lefts.Init(TEXT("volume:Left"), Steps);
+		TestEqual(TEXT("to the left too"), Take(Adjusted), FString::Join(Lefts, TEXT(",")));
+		TestEqual(TEXT("while the selection stays"), Count(Selected), 0);
+
+		Widget->SendEvent(TEXT("pickRow"));
+		Count(Selected);
+		HoldDPad(EKeys::Gamepad_DPad_Right);
+		TestEqual(TEXT("Held, the D-pad moves the selection again and again"), Take(Selected), FString(TEXT("b1,b2,b3")));
+		Widget->SendEvent(TEXT("pickVolume"));
+		Count(Selected);
+		HoldDPad(EKeys::Gamepad_DPad_Left);
+		TestEqual(TEXT("and adjusts as often"), Take(Adjusted), FString(TEXT("volume:Left,volume:Left,volume:Left")));
+	}
+	FApp::SetCurrentTime(TimeBefore);
 	FSlateApplication::Get().DestroyWindowImmediately(Window);
 	if (FocusBefore)
 	{

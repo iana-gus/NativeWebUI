@@ -22,3 +22,13 @@ enum class ENativeWebUIFocusCause : uint8
 	/** The document selected the element as it loaded, with autofocus or a script. */
 	Load,
 };
+
+/** Which way On Element Adjusted asks to change an element styled nav-adjust: horizontal. */
+UENUM(BlueprintType)
+enum class ENativeWebUIAdjustDirection : uint8
+{
+	/** The left arrow key, or the D-pad or the stick to the left. */
+	Left,
+	/** The right arrow key, or the D-pad or the stick to the right. */
+	Right,
+};

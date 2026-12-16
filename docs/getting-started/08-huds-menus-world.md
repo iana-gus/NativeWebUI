@@ -50,6 +50,8 @@ Inside a document, the keyboard and gamepad move a **selection** between element
   otherwise the gamepad does nothing until the mouse is used.
 - Style the selection with `:focus-visible`, which applies when the keyboard or gamepad selected the element, not the mouse.
 - `nav-up: #id` and the like choose a direction's target yourself, for layouts where "nearest" is not what you want.
+- `nav-adjust: horizontal` keeps left and right on an element for the game, for a setting such as *Difficulty: < Normal >*. See
+  [Left and right](07-data-and-events.md#left-and-right).
 
 At the edge of the document, the widget's **Navigation** rules decide: **Stop** keeps the selection where it is; **Escape**, the
 default, moves Unreal's focus to the next widget in that direction, so a document can sit beside UMG widgets in one menu.

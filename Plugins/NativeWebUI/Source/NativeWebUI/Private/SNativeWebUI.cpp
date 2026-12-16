@@ -311,6 +311,11 @@ public:
 			FocusChange = GetFocusCause(Event.GetTargetElement());
 			return;
 		}
+		if (Event.GetId() == Rml::EventId::Keydown)
+		{
+			Adjust(Event);
+			return;
+		}
 		for (const Rml::Element* Element = Event.GetTargetElement(); Element; Element = Element->GetParentNode())
 		{
 			if (!Element->GetId().empty())
@@ -500,6 +505,7 @@ public:
 
 	FOnNativeWebUIElementClicked OnClicked;
 	FOnNativeWebUIElementFocused OnFocused;
+	FOnNativeWebUIElementAdjusted OnAdjusted;
 	FOnNativeWebUIEvent OnEvent;
 	/** What moves the selection while an input event is handled, or loading. Otherwise, scripts and the document itself move it. */
 	TOptional<ENativeWebUIFocusCause> InputCause;
@@ -538,18 +544,49 @@ private:
 	 * The element that reports the selection or the mouse being on this one: the nearest element at or above it that the selection
 	 * can reach, as RmlUi's navigation decides, or that one's nearest ancestor with an id. Null if there is none.
 	 */
-	static Rml::Element* FindReported(Rml::Element* Element)
+	static Rml::Element* FindReported(Rml::Element* Element) { return FindIdentified(FindSelectable(Element)); }
+
+	/** The nearest element at or above this one that the selection can reach, as RmlUi's navigation decides. */
+	static Rml::Element* FindSelectable(Rml::Element* Element)
 	{
 		while (Element && (Element->GetComputedValues().tab_index() != Rml::Style::TabIndex::Auto
 			|| Element->GetComputedValues().focus() == Rml::Style::Focus::None))
 		{
 			Element = Element->GetParentNode();
 		}
+		return Element;
+	}
+
+	/** The nearest element at or above this one that has an id. */
+	static Rml::Element* FindIdentified(Rml::Element* Element)
+	{
 		while (Element && Element->GetId().empty())
 		{
 			Element = Element->GetParentNode();
 		}
 		return Element;
+	}
+
+	/**
+	 * Left and right on a selected element styled nav-adjust: horizontal are the game's. They report the element, and the document does
+	 * not navigate with them, as it does only after every listener has had the key. Text fields keep them for their cursor, and sliders
+	 * take them before the document's listeners do. A key that the gamepad sends to leave a text field has the document as its target.
+	 */
+	void Adjust(Rml::Event& Event)
+	{
+		using namespace Rml::Input;
+		const int Key = Event.GetParameter<int>("key_identifier", KI_UNKNOWN);
+		Rml::Element* Selected = Key == KI_LEFT || Key == KI_RIGHT ? FindSelectable(Event.GetTargetElement()) : nullptr;
+		const Rml::Property* Property = Selected && !IsTextField(Selected) ? Selected->GetProperty(FNativeWebUIRuntime::Get()->NavAdjustProperty) : nullptr;
+		if (!Property || Property->Get<int>() != FNativeWebUIRuntime::NavAdjustHorizontal)
+		{
+			return;
+		}
+		Event.StopPropagation();
+		if (const Rml::Element* Reported = FindIdentified(Selected))
+		{
+			OnAdjusted.ExecuteIfBound(FromRml(Reported->GetId()), Key == KI_LEFT ? ENativeWebUIAdjustDirection::Left : ENativeWebUIAdjustDirection::Right);
+		}
 	}
 
 	/** What moved the selection: loading, else a running script, else the input being handled, else the document itself. */
@@ -609,6 +646,8 @@ private:
 		Document = NewDocument;
 		SetLineBreaks();
 		Document->AddEventListener(Rml::EventId::Click, this);
+		// For nav-adjust. Scripts' listeners on the elements have the keys first.
+		Document->AddEventListener(Rml::EventId::Keydown, this);
 		// Runs the document's scripts. Showing it must not undo their choice of focused element.
 		Document->UpdateDocument();
 		const bool bHasFocus = Context->GetFocusElement() && Context->GetFocusElement()->GetOwnerDocument() == Document;
@@ -709,6 +748,7 @@ void SNativeWebUI::Construct(const FArguments& InArgs)
 	View = MakeUnique<FView>(InArgs._Data ? InArgs._Data.ToSharedRef() : MakeShared<FNativeWebUIData>());
 	View->OnClicked = InArgs._OnElementClicked;
 	View->OnFocused = InArgs._OnElementFocused;
+	View->OnAdjusted = InArgs._OnElementAdjusted;
 	View->OnEvent = InArgs._OnUIEvent;
 	SetCanTick(true);
 	ForceVolatile(true);

@@ -79,6 +79,10 @@ public:
 	/** True while a design-time preview loads a document. Nothing sets its values, so styles made from them are often invalid. */
 	static inline bool bIsLoadingPreview = false;
 
+	/** The style property nav-adjust. Its value horizontal makes left and right on an element the game's instead of navigation. */
+	Rml::PropertyId NavAdjustProperty = Rml::PropertyId::Invalid;
+	static constexpr int NavAdjustHorizontal = 1;
+
 private:
 	FNativeWebUIRuntime();
 

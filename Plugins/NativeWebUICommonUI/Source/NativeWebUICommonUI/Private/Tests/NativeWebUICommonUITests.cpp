@@ -197,7 +197,9 @@ namespace
 	{
 		TSharedPtr<SNativeWebUI> Page;
 		TSharedPtr<SWidget> Content;
-		TArray<FString> Reports;
+		/** What On Element Focused and On Element Adjusted reported. */
+		TArray<FString> Selected;
+		TArray<FString> Adjusted;
 
 		TSharedPtr<SWidget> FocusBefore;
 		FVector2D CursorBefore = FVector2D::ZeroVector;
@@ -206,7 +208,7 @@ namespace
 		bool bRegisteredCursor = false;
 
 		/** Returns what the page reported since the last call. */
-		FString Take()
+		static FString Take(TArray<FString>& Reports)
 		{
 			const FString Taken = FString::Join(Reports, TEXT(","));
 			Reports.Reset();
@@ -216,8 +218,9 @@ namespace
 }
 
 /**
- * Through CommonUI, with the gamepad, a page reports the element that the D-pad and the stick select, and why. The cursor that CommonUI
- * hides in the middle of the page reports nothing, at rest or moving. Run with -game, as the accept test.
+ * Through CommonUI, with the gamepad, a page reports the element that the D-pad and the stick select, and why, and their left and right
+ * on an element styled nav-adjust. The cursor that CommonUI hides in the middle of the page reports nothing, at rest or moving, and is
+ * not what left and right adjust. Run with -game, as the accept test.
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUICommonUISelectionTest, "NativeWebUICommonUI.Selection",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -239,20 +242,25 @@ bool FNativeWebUICommonUISelectionTest::RunTest(const FString&)
 
 	const TSharedRef<FSelectionTestState> State = MakeShared<FSelectionTestState>();
 	const TWeakPtr<FSelectionTestState> WeakState = State;
-	State->Page = SNew(SNativeWebUI).OnElementFocused_Lambda([WeakState](const FString& Id, ENativeWebUIFocusCause Cause) {
-		WeakState.Pin()->Reports.Add(Id + TEXT(":") + StaticEnum<ENativeWebUIFocusCause>()->GetNameStringByValue(static_cast<int64>(Cause)));
-	});
+	State->Page = SNew(SNativeWebUI)
+		.OnElementFocused_Lambda([WeakState](const FString& Id, ENativeWebUIFocusCause Cause) {
+			WeakState.Pin()->Selected.Add(Id + TEXT(":") + StaticEnum<ENativeWebUIFocusCause>()->GetNameStringByValue(static_cast<int64>(Cause)));
+		})
+		.OnElementAdjusted_Lambda([WeakState](const FString& Id, ENativeWebUIAdjustDirection Direction) {
+			WeakState.Pin()->Adjusted.Add(Id + TEXT(":") + StaticEnum<ENativeWebUIAdjustDirection>()->GetNameStringByValue(static_cast<int64>(Direction)));
+		});
 	// The middle of the page, where CommonUI keeps its hidden cursor, is a button that the D-pad does not select.
 	State->Page->LoadMarkup(TEXT(R"(<rml><head><link type="text/rcss" href="/NativeWebUI/Base.rcss"/><style>
 		body { width: 100%; height: 100%; }
 		button { position: absolute; left: 0; width: 30%; height: 20%; }
+		.adjust { nav-adjust: horizontal; }
 		#first { top: 0; }
 		#second { top: 25%; }
 		#middle { left: 40%; top: 40%; width: 60%; }
 		</style></head><body>
 		<button id="first" autofocus="">First</button>
-		<button id="second">Second</button>
-		<button id="middle">Middle</button>
+		<button id="second" class="adjust">Second</button>
+		<button id="middle" class="adjust">Middle</button>
 		</body></rml>)"));
 	State->Content = SNew(SBox).HAlign(HAlign_Left).VAlign(VAlign_Top)[SNew(SBox).WidthOverride(400).HeightOverride(300)[State->Page.ToSharedRef()]];
 	Viewport->AddViewportWidgetContent(State->Content.ToSharedRef(), 1000);
@@ -273,11 +281,20 @@ bool FNativeWebUICommonUISelectionTest::RunTest(const FString&)
 	Slate.SetUserFocus(User, State->Page);
 
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State, User] {
-		TestEqual(TEXT("The page reports the button that it selects as it loads"), State->Take(), FString(TEXT("first:Load")));
+		TestEqual(TEXT("The page reports the button that it selects as it loads"), State->Take(State->Selected), FString(TEXT("first:Load")));
 		FSlateApplication& Slate = FSlateApplication::Get();
 		const FKeyEvent Down(EKeys::Gamepad_DPad_Down, FModifierKeysState(), User, false, 0, 0);
 		Slate.ProcessKeyDownEvent(Down);
 		Slate.ProcessKeyUpEvent(Down);
+		// Left and right on the second button, which is styled nav-adjust: the D-pad, once and held, and the stick.
+		const FKeyEvent Right(EKeys::Gamepad_DPad_Right, FModifierKeysState(), User, false, 0, 0);
+		Slate.ProcessKeyDownEvent(Right);
+		Slate.ProcessKeyUpEvent(Right);
+		Slate.ProcessKeyDownEvent(FKeyEvent(EKeys::Gamepad_DPad_Left, FModifierKeysState(), User, false, 0, 0));
+		Slate.ProcessKeyDownEvent(FKeyEvent(EKeys::Gamepad_DPad_Left, FModifierKeysState(), User, true, 0, 0));
+		Slate.ProcessKeyUpEvent(FKeyEvent(EKeys::Gamepad_DPad_Left, FModifierKeysState(), User, false, 0, 0));
+		Slate.ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), User, false, 0, 0, 1.f));
+		Slate.ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftX, FModifierKeysState(), User, false, 0, 0, 0.f));
 		Slate.ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftY, FModifierKeysState(), User, false, 0, 0, 1.f));
 		Slate.ProcessAnalogInputEvent(FAnalogInputEvent(EKeys::Gamepad_LeftY, FModifierKeysState(), User, false, 0, 0, 0.f));
 
@@ -291,8 +308,10 @@ bool FNativeWebUICommonUISelectionTest::RunTest(const FString&)
 			TSet<FKey>(), EKeys::Invalid, 0, FModifierKeysState()));
 	}, 0.3f));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, State, User, Cursor, Input = TWeakObjectPtr<UCommonInputSubsystem>(Input)] {
-		TestEqual(TEXT("The D-pad and the stick move the selection, and the hidden cursor reports nothing"), State->Take(),
+		TestEqual(TEXT("The D-pad and the stick move the selection, and the hidden cursor reports nothing"), State->Take(State->Selected),
 			FString(TEXT("second:Navigation,first:Navigation")));
+		TestEqual(TEXT("Their left and right adjust the selected element, not the one under the hidden cursor"), State->Take(State->Adjusted),
+			FString(TEXT("second:Right,second:Left,second:Left,second:Right")));
 
 		FSlateApplication& Slate = FSlateApplication::Get();
 		if (Input.IsValid())
