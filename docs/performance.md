@@ -21,6 +21,12 @@ anyone can run again on their own computer.
   cursor. Recording takes about 0.1 ms of the game thread for a few hundred elements, and preparing the GPU work about 0.15 ms of
   the render thread. Avoid endless animations on screens that are always visible.
 - **Each widget has a texture as large as itself.** A full-screen widget at 4K holds about 33 MB.
+- **Rotated, skewed and 3D-turned elements** make their document draw with multisampling, set by **Slanted Edge Anti-Aliasing**
+  in the project settings. Only frames that draw the document again pay. At 1920 by 1080 pixels, on the computer in
+  [Results](#results), a HUD with a turning icon took no measurable extra GPU time at 4x and 0.05 ms at 8x, and the `effects`
+  scene with a turning element 0.12 ms more at 4x and 0.22 ms at 8x. While it draws, the document needs about 32 MB more GPU
+  memory at 4x and 64 MB at 8x, and more for filters and masks; Unreal reuses that memory afterwards. It is four times as much
+  at 4K.
 - **Blur, shadows and filters** add GPU passes for the area they cover. A large blur, such as `backdrop-filter: blur(20dp)` over
   the whole screen, costs most. The blur of the game behind a `backdrop-filter` runs every frame, even when the document does not
   change, since the game does. The benchmark does not measure GPU time; see [Measuring your own screens](#measuring-your-own-screens).

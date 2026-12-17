@@ -84,11 +84,19 @@ enum class ENativeWebUIClip : uint8
  *
  * Layers hold premultiplied sRGB, because browsers blend in sRGB. Each layer covers the pixels from the document's top left corner,
  * so a position is the same pixel in every layer.
+ *
+ * With more than one sample per pixel, triangles are drawn into multisampled layers and clip masks, which are resolved to one
+ * sample per pixel whenever they are read: blended, saved, used as a mask or clip, or finished.
  */
 class NATIVEWEBUIRENDERING_API FNativeWebUICanvas
 {
 public:
-	FNativeWebUICanvas(FRDGBuilder& InGraphBuilder, FIntPoint Size, TConstArrayView<FNativeWebUIVertex> Vertices, TConstArrayView<uint32> Indices);
+	/** NumSamples must be one that GetSupportedSamples returns. */
+	FNativeWebUICanvas(FRDGBuilder& InGraphBuilder, FIntPoint Size, int32 InNumSamples, TConstArrayView<FNativeWebUIVertex> Vertices,
+		TConstArrayView<uint32> Indices);
+
+	/** The most samples per pixel, up to Requested, that this GPU can draw documents with. */
+	static int32 GetSupportedSamples(int32 Requested);
 
 	void Draw(const FNativeWebUIDraw& Draw);
 	/** Changes the area that draws and blends with bClip are limited to. */
@@ -109,15 +117,28 @@ public:
 	void Finish(FRHITexture* Target);
 
 private:
-	void DrawTriangles(const FNativeWebUIDraw& Draw, FRDGTextureRef Target, FRDGTextureRef InClip, FRHIBlendState* BlendState);
-	void DrawLayer(FRDGTextureRef Source, FRDGTextureRef Target, FIntRect Region, FRDGTextureRef InClip);
+	/** A texture to draw to, and the same with one sample per pixel. They are one texture without multisampling. */
+	struct FTarget
+	{
+		FRDGTextureRef Drawn = nullptr;
+		FRDGTextureRef Resolved = nullptr;
+		/** False after drawing to a multisampled texture, until it is resolved. */
+		bool bResolved = true;
+	};
+
+	FTarget CreateTarget(const TCHAR* Name, const TCHAR* MultisampledName, FIntPoint Size, EPixelFormat Format, const FLinearColor& Color);
+	/** Returns the target with one sample per pixel, resolving it first if needed. */
+	FRDGTextureRef Resolve(FTarget& Target);
+	void DrawTriangles(const FNativeWebUIDraw& Draw, FTarget& Target, FRDGTextureRef InClip, FRHIBlendState* BlendState);
+	void DrawLayer(FRDGTextureRef Source, FTarget& Target, FIntRect Region, FRDGTextureRef InClip);
 	FRDGTextureRef ApplyFilter(const FNativeWebUIFilter& Filter, FRDGTextureRef Source, FIntRect Region, FColor Surroundings);
 
 	FRDGBuilder& GraphBuilder;
+	int32 NumSamples = 1;
 	FBufferRHIRef VertexBuffer;
 	FBufferRHIRef IndexBuffer;
 	uint32 NumVertices = 0;
-	TArray<FRDGTextureRef> Layers;
+	TArray<FTarget> Layers;
 	FRDGTextureRef NoClip;
 	FRDGTextureRef Clip;
 	FRDGTextureRef Mask;

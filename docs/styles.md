@@ -236,6 +236,10 @@ How a movement speeds up and slows down is one of `linear`, `quadratic`, `cubic`
 
 A document is only redrawn when something in it changes, so an endless animation costs time on every frame.
 
+Edges that a `transform` turns, skews or puts in perspective are smoothed with multisampling, 4x by default. Thin lines at 45
+degrees, such as a cross made of two turned bars, come out most evenly at 8x. Set it in **Project Settings > Plugins > Native Web
+UI > Slanted Edge Anti-Aliasing**; [Performance](performance.md#what-costs-what) lists the cost.
+
 ## Selectors
 
 | Selector | Matches |

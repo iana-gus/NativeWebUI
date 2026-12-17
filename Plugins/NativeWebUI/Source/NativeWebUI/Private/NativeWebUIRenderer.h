@@ -104,6 +104,12 @@ private:
 	const FTexture* BatchTexture = nullptr;
 	TOptional<FIntRect> Scissor;
 	TOptional<Rml::Matrix4f> ElementTransform;
+	/** Whether ElementTransform turns edges away from the axes: a rotation, skew or perspective other than by right angles. */
+	bool bSlantedTransform = false;
+	/** Whether the recording draws anything under such a transform, which is then drawn with multisampling. */
+	bool bDrawsSlanted = false;
+	/** Samples per pixel for the recording, from bDrawsSlanted and the project setting. */
+	int32 NumSamples = 1;
 	Rml::LayerHandle TopLayer = 0;
 
 	/** The last triangles drawn outside an inverse clip mask. See CompositeLayers. */

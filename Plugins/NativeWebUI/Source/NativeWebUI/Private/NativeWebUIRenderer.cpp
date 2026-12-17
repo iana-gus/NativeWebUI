@@ -15,6 +15,7 @@
 #include "NativeWebUIMaterial.h"
 #include "NativeWebUIMesh.h"
 #include "NativeWebUIRuntime.h"
+#include "NativeWebUISettings.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ProfilingDebugging/ScopedTimers.h"
 #include "RenderGraphBuilder.h"
@@ -250,9 +251,14 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 		FScopedDurationTimer RecordTimer(GRecordSeconds);
 		++NumRecordings;
 		PaintedContext = &Context;
+		bDrawsSlanted = false;
 		Context.Render();
 		Flush();
 		PaintedContext = nullptr;
+		// Multisampling smooths edges that are neither horizontal nor vertical. Others are smooth without it.
+		NumSamples = bDrawsSlanted
+			? FNativeWebUICanvas::GetSupportedSamples(static_cast<int32>(GetDefault<UNativeWebUISettings>()->SlantedEdgeAntiAliasing))
+			: 1;
 		Target->BackdropBlurs.Reset();
 		if (FPlatformMisc::SupportsBackbufferSampling())
 		{
@@ -262,7 +268,7 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 		Target->RecordedResource = Resource;
 		Target->RecordedResourceVersion = ResourceVersion;
 
-		AddToHash({ Pack(Size), reinterpret_cast<uint64>(Resource), ResourceVersion,
+		AddToHash({ Pack(Size), reinterpret_cast<uint64>(Resource), ResourceVersion, static_cast<uint64>(NumSamples),
 			CityHash64(reinterpret_cast<const char*>(Vertices.GetData()), Vertices.NumBytes()),
 			CityHash64(reinterpret_cast<const char*>(Indices.GetData()), Indices.NumBytes()) });
 	}
@@ -270,7 +276,7 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 	{
 		Target->DrawnHash = RecordingHash;
 		ENQUEUE_RENDER_COMMAND(NativeWebUIPaint)(
-			[Size, Resource, Commands = MoveTemp(Commands), Vertices = MoveTemp(Vertices), Indices = MoveTemp(Indices)](FRHICommandListImmediate& RHICmdList) mutable
+			[Size, NumSamples = NumSamples, Resource, Commands = MoveTemp(Commands), Vertices = MoveTemp(Vertices), Indices = MoveTemp(Indices)](FRHICommandListImmediate& RHICmdList) mutable
 			{
 				// A new texture is cleared when the scene next renders, which would erase this drawing. Nothing draws it again
 				// until the document changes, so clear it now instead.
@@ -283,7 +289,7 @@ int32 FNativeWebUIRenderer::Paint(Rml::Context& Context, const FGeometry& Geomet
 				};
 				Resource->FlushDeferredResourceUpdate(RHICmdList);
 				FRDGBuilder GraphBuilder(RHICmdList, RDG_EVENT_NAME("NativeWebUI"));
-				FNativeWebUICanvas Canvas(GraphBuilder, Size, Vertices, Indices);
+				FNativeWebUICanvas Canvas(GraphBuilder, Size, NumSamples, Vertices, Indices);
 				for (FCommand& Command : Commands)
 				{
 					Command(Canvas);
@@ -407,6 +413,7 @@ void FNativeWebUIRenderer::AddMesh(Rml::CompiledGeometryHandle Handle, Rml::Vect
 {
 	const FNativeWebUIMesh& Mesh = *reinterpret_cast<const FNativeWebUIMesh*>(Handle);
 	const uint32 FirstVertex = Vertices.Num();
+	bDrawsSlanted |= bSlantedTransform && ElementTransform.IsSet();
 	for (FNativeWebUIVertex Vertex : Mesh.Vertices)
 	{
 		Vertex.Position += FVector2f(Translation.x, Translation.y);
@@ -547,6 +554,29 @@ void FNativeWebUIRenderer::SetScissorRegion(Rml::Rectanglei Region)
 void FNativeWebUIRenderer::SetTransform(const Rml::Matrix4f* Transform)
 {
 	ElementTransform = Transform ? TOptional<Rml::Matrix4f>(*Transform) : TOptional<Rml::Matrix4f>();
+	bSlantedTransform = false;
+	if (Transform)
+	{
+		// The picture of a step of one pixel along each axis. Perspective is slanted unless it scales the plane evenly.
+		const Rml::Vector4f Origin = *Transform * Rml::Vector4f(0.0f, 0.0f, 0.0f, 1.0f);
+		const Rml::Vector4f X = *Transform * Rml::Vector4f(1.0f, 0.0f, 0.0f, 1.0f);
+		const Rml::Vector4f Y = *Transform * Rml::Vector4f(0.0f, 1.0f, 0.0f, 1.0f);
+		const float MaxW = 1e-6f * FMath::Abs(Origin.w);
+		if (FMath::Abs(X.w - Origin.w) > MaxW || FMath::Abs(Y.w - Origin.w) > MaxW)
+		{
+			bSlantedTransform = true;
+		}
+		else
+		{
+			const FVector2f DX = FVector2f(X.x - Origin.x, X.y - Origin.y).GetAbs();
+			const FVector2f DY = FVector2f(Y.x - Origin.x, Y.y - Origin.y).GetAbs();
+			// Turning by less than this moves an edge by a tenth of a pixel over a thousand.
+			constexpr float MaxSlope = 1e-4f;
+			const bool bKeepsAxes = DX.Y <= MaxSlope * DX.X && DY.X <= MaxSlope * DY.Y;
+			const bool bSwapsAxes = DX.X <= MaxSlope * DX.Y && DY.Y <= MaxSlope * DY.X;
+			bSlantedTransform = !bKeepsAxes && !bSwapsAxes;
+		}
+	}
 }
 
 void FNativeWebUIRenderer::EnableClipMask(bool bEnable)

@@ -3,6 +3,8 @@
 
 #include "NativeWebUICanvas.h"
 
+#include "DataDrivenShaderPlatformInfo.h"
+#include "DynamicRHI.h"
 #include "GlobalShader.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
@@ -200,10 +202,13 @@ namespace
 	}
 }
 
-FNativeWebUICanvas::FNativeWebUICanvas(FRDGBuilder& InGraphBuilder, FIntPoint Size, TConstArrayView<FNativeWebUIVertex> Vertices, TConstArrayView<uint32> Indices)
+FNativeWebUICanvas::FNativeWebUICanvas(FRDGBuilder& InGraphBuilder, FIntPoint Size, int32 InNumSamples, TConstArrayView<FNativeWebUIVertex> Vertices,
+	TConstArrayView<uint32> Indices)
 	: GraphBuilder(InGraphBuilder)
+	, NumSamples(InNumSamples)
 	, NumVertices(Vertices.Num())
 {
+	ensure(NumSamples == GetSupportedSamples(NumSamples));
 	if (!Indices.IsEmpty())
 	{
 		VertexBuffer = UE::RHIResourceUtils::CreateVertexBufferFromArray(GraphBuilder.RHICmdList, TEXT("NativeWebUI.Vertices"), EBufferUsageFlags::Volatile, Vertices);
@@ -215,8 +220,51 @@ FNativeWebUICanvas::FNativeWebUICanvas(FRDGBuilder& InGraphBuilder, FIntPoint Si
 	Mask = NoClip;
 }
 
-void FNativeWebUICanvas::DrawTriangles(const FNativeWebUIDraw& Draw, FRDGTextureRef Target, FRDGTextureRef InClip, FRHIBlendState* BlendState)
+int32 FNativeWebUICanvas::GetSupportedSamples(int32 Requested)
 {
+	if (Requested <= 1 || !GDynamicRHI || !RHISupportsMSAA(GMaxRHIShaderPlatform) || !RHISupportsSeparateMSAAAndResolveTextures(GMaxRHIShaderPlatform))
+	{
+		return 1;
+	}
+	const uint32 Most = FMath::Min<uint32>(Requested, GDynamicRHI->RHIGetPlatformTextureMaxSampleCount());
+	return Most > 1 ? 1 << FMath::FloorLog2(Most) : 1;
+}
+
+FNativeWebUICanvas::FTarget FNativeWebUICanvas::CreateTarget(const TCHAR* Name, const TCHAR* MultisampledName, FIntPoint Size, EPixelFormat Format,
+	const FLinearColor& Color)
+{
+	FTarget Target;
+	if (NumSamples == 1)
+	{
+		Target.Drawn = CreateCleared(GraphBuilder, Name, Size, Format, Color);
+		Target.Resolved = Target.Drawn;
+		return Target;
+	}
+	Target.Drawn = GraphBuilder.CreateTexture(
+		FRDGTextureDesc::Create2D(Size, Format, FClearValueBinding(Color), TexCreate_RenderTargetable, 1, NumSamples), MultisampledName);
+	AddClearRenderTargetPass(GraphBuilder, Target.Drawn, Color);
+	Target.Resolved = GraphBuilder.CreateTexture(
+		FRDGTextureDesc::Create2D(Size, Format, FClearValueBinding::None, TexCreate_ResolveTargetable | TexCreate_ShaderResource), Name);
+	Target.bResolved = false;
+	return Target;
+}
+
+FRDGTextureRef FNativeWebUICanvas::Resolve(FTarget& Target)
+{
+	if (!Target.bResolved)
+	{
+		// The render pass resolves its target when it ends, so the pass itself needs to do nothing.
+		FRenderTargetParameters* Parameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
+		Parameters->RenderTargets[0] = FRenderTargetBinding(Target.Drawn, Target.Resolved, ERenderTargetLoadAction::ELoad);
+		GraphBuilder.AddPass(RDG_EVENT_NAME("NativeWebUI.Resolve"), Parameters, ERDGPassFlags::Raster, [](FRHICommandList&) {});
+		Target.bResolved = true;
+	}
+	return Target.Resolved;
+}
+
+void FNativeWebUICanvas::DrawTriangles(const FNativeWebUIDraw& Draw, FTarget& InTarget, FRDGTextureRef InClip, FRHIBlendState* BlendState)
+{
+	const FRDGTextureRef Target = InTarget.Drawn;
 	FIntRect Region = Draw.Region;
 	Region.Clip(FIntRect(FIntPoint::ZeroValue, Target->Desc.Extent));
 	if (Region.IsEmpty() || !ensure(Draw.NumIndices >= 0) || Draw.NumIndices == 0)
@@ -290,6 +338,7 @@ void FNativeWebUICanvas::DrawTriangles(const FNativeWebUIDraw& Draw, FRDGTexture
 			RHICmdList.DrawIndexedPrimitive(Indices, 0, 0, NumVertices, FirstIndex, NumIndices / 3, 1);
 			RHICmdList.SetScissorRect(false, 0, 0, 0, 0);
 		});
+	InTarget.bResolved = InTarget.Drawn == InTarget.Resolved;
 }
 
 void FNativeWebUICanvas::Draw(const FNativeWebUIDraw& Draw)
@@ -301,15 +350,18 @@ void FNativeWebUICanvas::DrawClip(const FNativeWebUIDraw& Draw, ENativeWebUIClip
 {
 	const bool bInverse = Operation == ENativeWebUIClip::SetInverse;
 	FRDGTextureRef Previous = Operation == ENativeWebUIClip::Intersect ? Clip : NoClip;
-	Clip = CreateCleared(GraphBuilder, TEXT("NativeWebUI.Clip"), Layers.Last()->Desc.Extent, PF_R8, bInverse ? FLinearColor::White : FLinearColor::Transparent);
-	DrawTriangles(Draw, Clip, Previous, bInverse
+	FTarget NewClip = CreateTarget(TEXT("NativeWebUI.Clip"), TEXT("NativeWebUI.MultisampledClip"), Layers.Last().Drawn->Desc.Extent, PF_R8,
+		bInverse ? FLinearColor::White : FLinearColor::Transparent);
+	DrawTriangles(Draw, NewClip, Previous, bInverse
 		? TStaticBlendState<CW_RGBA, BO_Add, BF_Zero, BF_InverseSourceAlpha>::GetRHI()
 		: GetPremultipliedBlend());
+	// Resolved, the clip mask holds how much of each pixel the shape covers.
+	Clip = Resolve(NewClip);
 }
 
 void FNativeWebUICanvas::PushLayer(FIntPoint Size)
 {
-	Layers.Add(CreateCleared(GraphBuilder, TEXT("NativeWebUI.Layer"), Size, LayerFormat, FLinearColor::Transparent));
+	Layers.Add(CreateTarget(TEXT("NativeWebUI.Layer"), TEXT("NativeWebUI.MultisampledLayer"), Size, LayerFormat, FLinearColor::Transparent));
 }
 
 void FNativeWebUICanvas::PopLayer()
@@ -317,17 +369,18 @@ void FNativeWebUICanvas::PopLayer()
 	Layers.Pop();
 }
 
-void FNativeWebUICanvas::DrawLayer(FRDGTextureRef Source, FRDGTextureRef Target, FIntRect Region, FRDGTextureRef InClip)
+void FNativeWebUICanvas::DrawLayer(FRDGTextureRef Source, FTarget& Target, FIntRect Region, FRDGTextureRef InClip)
 {
 	FBlendPS::FParameters* Parameters = GraphBuilder.AllocParameters<FBlendPS::FParameters>();
 	Parameters->SourceTexture = Source;
 	Parameters->ClipTexture = InClip;
 	Parameters->ClipSampler = GetPointClamp();
 	Parameters->InvClipSize = GetInverseSize(InClip);
-	Parameters->RenderTargets[0] = FRenderTargetBinding(Target, ERenderTargetLoadAction::ELoad);
+	Parameters->RenderTargets[0] = FRenderTargetBinding(Target.Drawn, ERenderTargetLoadAction::ELoad);
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
 	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("NativeWebUI.Blend"), TShaderMapRef<FBlendPS>(ShaderMap), Parameters, Region,
 		GetPremultipliedBlend());
+	Target.bResolved = Target.Drawn == Target.Resolved;
 }
 
 FRDGTextureRef FNativeWebUICanvas::ApplyFilter(const FNativeWebUIFilter& Filter, FRDGTextureRef Source, FIntRect Region, FColor Surroundings)
@@ -379,17 +432,18 @@ FRDGTextureRef FNativeWebUICanvas::ApplyFilter(const FNativeWebUIFilter& Filter,
 
 	if (Filter.bShadow)
 	{
-		DrawLayer(Source, Result, Region, NoClip);
+		FTarget Shadow{ Result, Result };
+		DrawLayer(Source, Shadow, Region, NoClip);
 	}
 	return Result;
 }
 
 void FNativeWebUICanvas::Blend(int32 Source, int32 Destination, FIntRect Region, bool bClip, TConstArrayView<FNativeWebUIFilter> Filters, FColor Surroundings)
 {
-	FRDGTextureRef Result = Layers[Source];
-	FRDGTextureRef Target = Layers[Destination];
+	FRDGTextureRef Result = Resolve(Layers[Source]);
+	FTarget& Target = Layers[Destination];
 	Region.Clip(FIntRect(FIntPoint::ZeroValue, Result->Desc.Extent));
-	Region.Clip(FIntRect(FIntPoint::ZeroValue, Target->Desc.Extent));
+	Region.Clip(FIntRect(FIntPoint::ZeroValue, Target.Drawn->Desc.Extent));
 	if (Region.IsEmpty())
 	{
 		return;
@@ -403,7 +457,7 @@ void FNativeWebUICanvas::Blend(int32 Source, int32 Destination, FIntRect Region,
 
 void FNativeWebUICanvas::SaveMask()
 {
-	Mask = Layers.Last();
+	Mask = Resolve(Layers.Last());
 }
 
 void FNativeWebUICanvas::SaveLayer(FIntRect Region, const FNativeWebUISavedLayer& Destination)
@@ -411,15 +465,16 @@ void FNativeWebUICanvas::SaveLayer(FIntRect Region, const FNativeWebUISavedLayer
 	const FRDGTextureDesc Desc = FRDGTextureDesc::Create2D(Region.Size(), LayerFormat, FClearValueBinding::None,
 		TexCreate_RenderTargetable | TexCreate_ShaderResource);
 	*Destination = AllocatePooledTexture(Desc, TEXT("NativeWebUI.SavedLayer"));
-	AddCopyTexturePass(GraphBuilder, Layers.Last(), GraphBuilder.RegisterExternalTexture(*Destination), Region.Min, FIntPoint::ZeroValue, Region.Size());
+	AddCopyTexturePass(GraphBuilder, Resolve(Layers.Last()), GraphBuilder.RegisterExternalTexture(*Destination), Region.Min, FIntPoint::ZeroValue,
+		Region.Size());
 }
 
 void FNativeWebUICanvas::Finish(FRHITexture* Target)
 {
 	FRDGTextureRef TargetTexture = GraphBuilder.RegisterExternalTexture(CreateRenderTarget(Target, TEXT("NativeWebUI.Document")));
 	FFinishPS::FParameters* Parameters = GraphBuilder.AllocParameters<FFinishPS::FParameters>();
-	Parameters->SourceTexture = Layers[0];
-	Parameters->SourceSize = Layers[0]->Desc.Extent;
+	Parameters->SourceTexture = Resolve(Layers[0]);
+	Parameters->SourceSize = Parameters->SourceTexture->Desc.Extent;
 	Parameters->RenderTargets[0] = FRenderTargetBinding(TargetTexture, ERenderTargetLoadAction::ENoAction);
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
 	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("NativeWebUI.Finish"), TShaderMapRef<FFinishPS>(ShaderMap), Parameters,

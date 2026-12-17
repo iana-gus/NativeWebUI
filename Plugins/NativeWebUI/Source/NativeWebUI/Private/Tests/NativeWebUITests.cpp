@@ -34,6 +34,7 @@
 #include "Misc/Paths.h"
 #include "NativeWebUIBenchmark.h"
 #include "NativeWebUIBinding.h"
+#include "NativeWebUICanvas.h"
 #include "NativeWebUIInputConfig.h"
 #include "NativeWebUISettings.h"
 #include "UObject/CoreRedirects.h"
@@ -1874,6 +1875,262 @@ bool FNativeWebUIFiltersTest::RunTest(const FString&)
 	const FScreenshot Mask(*this, Widget, TEXT("MaskChanged.png"));
 	Mask.Expect(TEXT("Hidden by a changed mask"), 190, 150, FColor::White);
 	Mask.Expect(TEXT("Shown by a changed mask"), 210, 150, Plain);
+	return true;
+}
+
+namespace
+{
+	FString GetMultisamplingName(ENativeWebUIMultisampling Samples)
+	{
+		return Samples == ENativeWebUIMultisampling::Off ? FString(TEXT("Off")) : FString::Printf(TEXT("%dx"), static_cast<int32>(Samples));
+	}
+}
+
+/**
+ * Edges turned by a transform are smoothed by multisampling. A bar 1.7 pixels thick at 45 degrees has blended edge pixels, and copies
+ * of it moved by fractions of a pixel are about as heavy as each other. Without multisampling, each is two or three whole pixels wide
+ * across.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISlantedEdgesTest, "NativeWebUI.SlantedEdges",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUISlantedEdgesTest::RunTest(const FString&)
+{
+	UNativeWebUISettings* Settings = GetMutableDefault<UNativeWebUISettings>();
+	const ENativeWebUIMultisampling Default = Settings->SlantedEdgeAntiAliasing;
+	const TGuardValue<ENativeWebUIMultisampling> Guard(Settings->SlantedEdgeAntiAliasing, Default);
+	TestTrue(TEXT("Slanted edges are smoothed by default"), Default == ENativeWebUIMultisampling::MSAA4x);
+
+	// Eight bars, each moved a further eighth of a pixel, and a box in perspective.
+	constexpr int32 NumBars = 8;
+	FString Bars;
+	for (int32 Index = 0; Index < NumBars; ++Index)
+	{
+		Bars += FString::Printf(TEXT("<div style=\"left: %dpx; top: %dpx; transform: translateX(%.3fpx) rotate(45deg) scaleY(0.17);\"/>"),
+			20 + Index % 4 * 96, 40 + Index / 4 * 100, 0.03f + Index / 8.0f);
+	}
+	const FString Markup = TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #000000; }
+		div { display: block; position: absolute; width: 60px; height: 10px; background-color: #ffffff; }
+		#perspective { left: 360px; top: 80px; width: 30px; height: 40px; transform: perspective(100px) rotateY(40deg); }
+		</style></head><body><div id="perspective"/>)") + Bars + TEXT("</body></rml>");
+
+	for (const ENativeWebUIMultisampling Samples : { ENativeWebUIMultisampling::Off, ENativeWebUIMultisampling::MSAA4x,
+		ENativeWebUIMultisampling::MSAA8x })
+	{
+		Settings->SlantedEdgeAntiAliasing = Samples;
+		const int32 Supported = FNativeWebUICanvas::GetSupportedSamples(static_cast<int32>(Samples));
+		TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+		Widget->LoadMarkup(Markup);
+		const FScreenshot Screenshot(*this, Widget, *FString::Printf(TEXT("SlantedEdges%s.png"), *GetMultisamplingName(Samples)));
+
+		// How many pixels across each bar is, from the rows through its middle, and how many of its pixels are blended.
+		TArray<double> Widths;
+		int32 FewestBlended = MAX_int32;
+		for (int32 Index = 0; Index < NumBars; ++Index)
+		{
+			const FIntPoint Centre(50 + Index % 4 * 96, 45 + Index / 4 * 100);
+			double Coverage = 0.0;
+			int32 NumBlended = 0;
+			for (int32 Y = Centre.Y - 10; Y <= Centre.Y + 10; ++Y)
+			{
+				for (int32 X = Centre.X - 24; X <= Centre.X + 24; ++X)
+				{
+					const uint8 Red = Screenshot.Get(X, Y).R;
+					Coverage += Red / 255.0;
+					NumBlended += Red > 20 && Red < 235;
+				}
+			}
+			Widths.Add(Coverage / 21.0);
+			FewestBlended = FMath::Min(FewestBlended, NumBlended);
+		}
+		const double Narrowest = FMath::Min(Widths);
+		const double Widest = FMath::Max(Widths);
+		double Mean = 0.0;
+		for (const double Width : Widths)
+		{
+			Mean += Width / NumBars;
+		}
+		int32 PerspectiveBlended = 0;
+		for (int32 Y = 70; Y < 130; ++Y)
+		{
+			for (int32 X = 350; X < 400; ++X)
+			{
+				const uint8 Red = Screenshot.Get(X, Y).R;
+				PerspectiveBlended += Red > 20 && Red < 235;
+			}
+		}
+		FString List;
+		for (const double Width : Widths)
+		{
+			List += FString::Printf(TEXT(" %.2f"), Width);
+		}
+		const FString Result = FString::Printf(TEXT("%s (%d samples): bars%s pixels across, %.2f apart; at least %d blended pixels a bar, %d in perspective"),
+			*GetMultisamplingName(Samples), Supported, *List, Widest - Narrowest, FewestBlended, PerspectiveBlended);
+		AddInfo(Result);
+		UE_LOG(LogNativeWebUI, Display, TEXT("%s"), *Result);
+
+		if (Supported >= 4)
+		{
+			const FString Name = GetMultisamplingName(Samples);
+			TestTrue(FString::Printf(TEXT("%s: bars have blended edge pixels (%d)"), *Name, FewestBlended), FewestBlended >= 10);
+			TestTrue(FString::Printf(TEXT("%s: bars are as wide as each other within a pixel (%.2f)"), *Name, Widest - Narrowest),
+				Widest - Narrowest < (Supported >= 8 ? 0.5 : 1.0));
+			// 1.7 pixels at 45 degrees is 2.4 pixels across.
+			TestTrue(FString::Printf(TEXT("%s: bars are as heavy as they should be (%.2f)"), *Name, Mean), FMath::Abs(Mean - 2.4) < 0.3);
+			TestTrue(FString::Printf(TEXT("%s: a box in perspective has blended edge pixels (%d)"), *Name, PerspectiveBlended),
+				PerspectiveBlended >= 20);
+		}
+	}
+	return true;
+}
+
+/**
+ * A document with a slanted element is drawn with multisampling, which leaves the rest of it as it was: text and straight edges do not
+ * blur or move. Transforms that keep edges straight, such as scaling and turning by right angles, do not turn multisampling on.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISlantedEdgesElsewhereTest, "NativeWebUI.SlantedEdgesElsewhere",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUISlantedEdgesElsewhereTest::RunTest(const FString&)
+{
+	UNativeWebUISettings* Settings = GetMutableDefault<UNativeWebUISettings>();
+	const TGuardValue<ENativeWebUIMultisampling> Guard(Settings->SlantedEdgeAntiAliasing, ENativeWebUIMultisampling::MSAA4x);
+	if (FNativeWebUICanvas::GetSupportedSamples(4) < 4)
+	{
+		AddWarning(TEXT("This RHI cannot draw with multisampling."));
+		return true;
+	}
+
+	const auto Draw = [this, Settings](const FString& Markup, ENativeWebUIMultisampling Samples, const TCHAR* Name, TOptional<FBox2f>* Slanted = nullptr) {
+		Settings->SlantedEdgeAntiAliasing = Samples;
+		TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+		Widget->LoadMarkup(Markup);
+		if (Slanted)
+		{
+			*Slanted = Widget->GetElementBounds(TEXT("slanted"));
+		}
+		return FScreenshot(*this, Widget, *FString::Printf(TEXT("%s%s.png"), Name, *GetMultisamplingName(Samples)));
+	};
+	// Pixels may only change by Tolerance, and only where the picture without multisampling was already blended or at an edge. Elsewhere
+	// a change would mean that an edge moved or blurred.
+	const auto Compare = [this](const FScreenshot& Off, const FScreenshot& On, const FIntRect& Region, FIntRect Skipped, const TCHAR* What,
+		int32 Tolerance) {
+		int32 Largest = 0;
+		int32 NumChanged = 0;
+		int32 NumAwayFromEdges = 0;
+		for (int32 Y = Region.Min.Y; Y < Region.Max.Y; ++Y)
+		{
+			for (int32 X = Region.Min.X; X < Region.Max.X; ++X)
+			{
+				if (Skipped.Contains(FIntPoint(X, Y)))
+				{
+					continue;
+				}
+				const FColor A = Off.Get(X, Y);
+				const FColor B = On.Get(X, Y);
+				const int32 Difference = FMath::Max3(FMath::Abs(A.R - B.R), FMath::Abs(A.G - B.G), FMath::Abs(A.B - B.B));
+				Largest = FMath::Max(Largest, Difference);
+				NumChanged += Difference > 0;
+				if (Difference > 0)
+				{
+					bool bAtEdge = false;
+					for (const FIntPoint Step : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+					{
+						bAtEdge |= Off.Get(FMath::Clamp(X + Step.X, 0, 399), FMath::Clamp(Y + Step.Y, 0, 199)) != A;
+					}
+					NumAwayFromEdges += !bAtEdge;
+				}
+			}
+		}
+		const FString Result = FString::Printf(TEXT("%s: %d pixels changed, by at most %d, %d away from edges"), What, NumChanged, Largest,
+			NumAwayFromEdges);
+		AddInfo(Result);
+		UE_LOG(LogNativeWebUI, Display, TEXT("%s"), *Result);
+		TestTrue(FString::Printf(TEXT("%s look as they did"), *Result), Largest <= Tolerance && NumAwayFromEdges == 0);
+	};
+
+	const FString Mixed = TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #102030; color: #ffffff; font-family: Roboto; font-size: 18px; }
+		div { display: block; position: absolute; }
+		#text { left: 10px; top: 10px; width: 240px; }
+		#box { left: 10px; top: 100px; width: 60px; height: 40px; background-color: #ff0000; border: 3px #ffff00; }
+		#round { left: 100px; top: 100px; width: 60px; height: 60px; background-color: #ffffff; border-radius: 15px; }
+		#slanted { left: 300px; top: 120px; width: 50px; height: 50px; background-color: #00ff00; transform: rotate(30deg); }
+		</style></head><body>
+		<div id="text">Text and edges stay sharp: Wg 0123</div><div id="box"/><div id="round"/><div id="slanted"/>
+		</body></rml>)");
+	TOptional<FBox2f> SlantedBounds;
+	const FScreenshot Off = Draw(Mixed, ENativeWebUIMultisampling::Off, TEXT("SlantedElsewhere"), &SlantedBounds);
+	const FScreenshot On = Draw(Mixed, ENativeWebUIMultisampling::MSAA4x, TEXT("SlantedElsewhere"));
+	if (!TestTrue(TEXT("The slanted element is laid out"), SlantedBounds.IsSet()))
+	{
+		return false;
+	}
+	// A turned box reaches past its layout box.
+	const FIntRect Slanted(FMath::FloorToInt32(SlantedBounds->Min.X) - 15, FMath::FloorToInt32(SlantedBounds->Min.Y) - 15,
+		FMath::CeilToInt32(SlantedBounds->Max.X) + 15, FMath::CeilToInt32(SlantedBounds->Max.Y) + 15);
+	const FIntRect None(0, 0, 0, 0);
+	Compare(Off, On, FIntRect(0, 0, 260, 90), None, TEXT("Text"), 0);
+	Compare(Off, On, FIntRect(0, 90, 90, 200), None, TEXT("A box with a border"), 0);
+	// Multisampling counts how much of a pixel each triangle covers, which changes the smoothing at curves slightly.
+	Compare(Off, On, FIntRect(90, 90, 170, 200), None, TEXT("A rounded box"), 32);
+	Compare(Off, On, FIntRect(0, 0, 400, 200), Slanted, TEXT("All but the slanted element"), 32);
+
+	// Turned by a right angle, scaled or moved, edges stay straight and the document is drawn as before.
+	const FString Straight = TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #102030; }
+		div { display: block; position: absolute; top: 50px; width: 50px; height: 30px; background-color: #ffffff; border-radius: 8px; }
+		</style></head><body>
+		<div style="left: 10px; transform: rotate(90deg);"/><div style="left: 90px; transform: rotate(180deg) scale(1.5);"/>
+		<div style="left: 190px; transform: translate(0.5px, 0.25px);"/><div style="left: 270px; transform: scaleX(-1) rotate(-270deg);"/>
+		</body></rml>)");
+	const FScreenshot StraightOff = Draw(Straight, ENativeWebUIMultisampling::Off, TEXT("StraightTransforms"));
+	const FScreenshot StraightOn = Draw(Straight, ENativeWebUIMultisampling::MSAA4x, TEXT("StraightTransforms"));
+	Compare(StraightOff, StraightOn, FIntRect(0, 0, 400, 200), None, TEXT("Elements turned by right angles, scaled or moved"), 0);
+	return true;
+}
+
+/** Clipping, filters, masks and opacity work on slanted elements, which are drawn with multisampling. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUISlantedEffectsTest, "NativeWebUI.SlantedEffects",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUISlantedEffectsTest::RunTest(const FString&)
+{
+	UNativeWebUISettings* Settings = GetMutableDefault<UNativeWebUISettings>();
+	const TGuardValue<ENativeWebUIMultisampling> Guard(Settings->SlantedEdgeAntiAliasing, ENativeWebUIMultisampling::MSAA4x);
+	TSharedRef<SNativeWebUI> Widget = SNew(SNativeWebUI);
+	Widget->LoadMarkup(TEXT(R"(<rml><head><style>
+		body { width: 400px; height: 200px; background-color: #ffffff; }
+		div { display: block; }
+		body > div { position: absolute; top: 40px; width: 60px; height: 60px; background-color: #c86432; transform: rotate(20deg); }
+		#clip { left: 10px; overflow: hidden; border-radius: 20px; background-color: transparent; }
+		#inner { width: 120px; height: 120px; background-color: #0000ff; }
+		#filter { left: 90px; filter: invert(1); }
+		#mask { left: 170px; mask-image: linear-gradient(to right, #000000 50%, #00000000 50%); }
+		#opacity { left: 250px; opacity: 0.5; }
+		#shadow { left: 330px; filter: drop-shadow(#0000ff 0px 30px 0px); }
+		</style></head><body><div id="clip"><div id="inner"/></div><div id="filter"/><div id="mask"/><div id="opacity"/><div id="shadow"/>
+		</body></rml>)"));
+	const FScreenshot Screenshot(*this, Widget, TEXT("SlantedEffects.png"));
+	Screenshot.Expect(TEXT("Inside rounded clipping"), 40, 70, FColor(0, 0, 255));
+	Screenshot.Expect(TEXT("Clipped away"), 72, 45, FColor::White);
+	Screenshot.Expect(TEXT("Filter"), 120, 70, FColor(55, 155, 205));
+	Screenshot.Expect(TEXT("Shown by a mask"), 190, 70, FColor(200, 100, 50));
+	Screenshot.Expect(TEXT("Hidden by a mask"), 215, 75, FColor::White);
+	Screenshot.Expect(TEXT("Opacity"), 280, 70, FColor(228, 178, 153));
+	Screenshot.Expect(TEXT("Element over its shadow"), 360, 70, FColor(200, 100, 50));
+	Screenshot.Expect(TEXT("Shadow"), 350, 120, FColor(0, 0, 255));
+
+	// The edge of a slanted element is smooth, through a filter too.
+	int32 NumBlended = 0;
+	for (int32 Y = 30; Y < 120; ++Y)
+	{
+		for (int32 X = 80; X < 160; ++X)
+		{
+			const FColor Pixel = Screenshot.Get(X, Y);
+			NumBlended += Pixel.R > 70 && Pixel.R < 240 && Pixel.G > 165;
+		}
+	}
+	TestTrue(FString::Printf(TEXT("A filtered slanted element has smooth edges (%d blended pixels)"), NumBlended),
+		FNativeWebUICanvas::GetSupportedSamples(4) < 4 || NumBlended >= 40);
 	return true;
 }
 

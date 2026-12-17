@@ -11,8 +11,8 @@ React components (rendered by Preact) -> QuickJS -> RmlUi elements, layout and s
 | `UNativeWebUIInputConfig`, `UNativeWebUISettings` | same | Data asset of the Enhanced Input actions for navigation, accept, back and named events, with a mapping context, and the project settings (`NativeWebUISettings.h`), whose **Default Input** chooses one for the game. `UNativeWebUIInputSubsystem`, a private local player subsystem, adds the mapping context to each player and makes the actions' keys, as Enhanced Input maps them, the player's Slate navigation config, and updates it when Enhanced Input rebuilds the player's mappings |
 | Input assets | `Plugins/NativeWebUI/Content/Input` | The default input asset `DA_NativeWebUIInput`, its actions `IA_UI*` and its mapping context `IMC_NativeWebUI` |
 | `FNativeWebUIRenderer` | same, private | Records what RmlUi draws and gives Slate the finished texture |
-| `FNativeWebUIMesh` | same, private | Smooths curved outlines, since documents are drawn without multisampling |
-| `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread. Its shaders are in `Plugins/NativeWebUI/Shaders` |
+| `FNativeWebUIMesh` | same, private | Smooths curved and diagonal outlines, so that most documents need no multisampling |
+| `FNativeWebUICanvas` | `Plugins/NativeWebUI/Source/NativeWebUIRendering` | Draws a recording on the render thread, with multisampled layers and clip masks for a document with slanted edges. Its shaders are in `Plugins/NativeWebUI/Shaders` |
 | `FNativeWebUIData` | `Plugins/NativeWebUI/Source/NativeWebUI` | Named values shown by markup, kept as JSON. Its RmlUi side, `FNativeWebUIBinding`, is private |
 | `FNativeWebUIRuntime` | same, private | Starts and stops RmlUi; files, fonts, translation, clipboard, logging |
 | `FNativeWebUITextInput` | same, private | Connects the focused text field to Unreal's input method system (IME) and to the platform's on-screen keyboard |
@@ -55,6 +55,12 @@ React components (rendered by Preact) -> QuickJS -> RmlUi elements, layout and s
   mark the view changed (`FNativeWebUIRuntime::MarkChanged` or `FNativeWebUIOutput::bChanged`) and, if it is not in the
   vertices, be added to the hash. `NativeWebUI.RecordEveryFrame 1` turns the skipping off to check for a missed change.
 - **Documents are drawn in premultiplied sRGB.** Browsers blend in sRGB. The finished texture has straight alpha, as Slate expects.
+- **Only documents with slanted edges are multisampled.** RmlUi does not smooth edges. `FNativeWebUIMesh` fades curved and
+  diagonal outlines over a pixel in each mesh's own space, which is enough for most documents and costs nothing. A transform that
+  turns edges away from the axes (a rotation, skew or perspective other than by right angles) is applied after that, so the
+  renderer then draws the whole recording with multisampled layers and clip masks, set by **Slanted Edge Anti-Aliasing**. Each is
+  resolved when it is read, by a filter, a mask, a saved layer or the finished texture, and its RDG memory is reused afterwards.
+  Fading such outlines in screen space instead would leave seams where two meshes meet, such as a background and its border.
 - **The font engine loads each font file once.** RmlUi 6.3 reads freed memory when a variable font with named instances is
   declared again (fixed upstream in RmlUi `821cbd2`, not yet released), so `FNativeWebUIRuntime` gives RmlUi's own font engine the
   font's bytes, kept for as long as RmlUi runs, and skips declarations it has already loaded.

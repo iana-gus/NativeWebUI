@@ -10,6 +10,15 @@
 
 class UNativeWebUIInputConfig;
 
+/** Samples per pixel for multisample anti-aliasing. There is no 2x: it leaves edges at 45 degrees in one direction as jagged as Off. */
+UENUM()
+enum class ENativeWebUIMultisampling : uint8
+{
+	Off = 1,
+	MSAA4x = 4 UMETA(DisplayName = "4x MSAA"),
+	MSAA8x = 8 UMETA(DisplayName = "8x MSAA"),
+};
+
 /** Project Settings > Plugins > Native Web UI. */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Native Web UI"))
 class NATIVEWEBUI_API UNativeWebUISettings : public UDeveloperSettings
@@ -41,6 +50,16 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Scripts", meta = (ClampMin = "0", DisplayName = "Script Memory Limit (MB)"))
 	int32 ScriptMemoryLimit = 64;
+
+	/**
+	 * Smooths the edges of elements that are rotated, skewed or turned in 3D. A document that shows any is drawn with this many samples
+	 * per pixel, or as many as the graphics card can; documents without them are drawn as before. 8x draws thin lines at 45 degrees
+	 * more evenly: copies of a line differ in weight by up to a quarter of a pixel, against three quarters at 4x and a whole pixel
+	 * when Off. While such a document is drawn, it needs about 32 MB more GPU memory at 4x, or 64 MB at 8x, for 1920 by 1080 pixels,
+	 * and more for filters and masks; Unreal reuses that memory once it is drawn. Applies from the next drawing.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Rendering")
+	ENativeWebUIMultisampling SlantedEdgeAntiAliasing = ENativeWebUIMultisampling::MSAA4x;
 
 	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
 	virtual void PostInitProperties() override;
