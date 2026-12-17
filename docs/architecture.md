@@ -55,6 +55,9 @@ React components (rendered by Preact) -> QuickJS -> RmlUi elements, layout and s
   mark the view changed (`FNativeWebUIRuntime::MarkChanged` or `FNativeWebUIOutput::bChanged`) and, if it is not in the
   vertices, be added to the hash. `NativeWebUI.RecordEveryFrame 1` turns the skipping off to check for a missed change.
 - **Documents are drawn in premultiplied sRGB.** Browsers blend in sRGB. The finished texture has straight alpha, as Slate expects.
+- **The font engine loads each font file once.** RmlUi 6.3 reads freed memory when a variable font with named instances is
+  declared again (fixed upstream in RmlUi `821cbd2`, not yet released), so `FNativeWebUIRuntime` gives RmlUi's own font engine the
+  font's bytes, kept for as long as RmlUi runs, and skips declarations it has already loaded.
 - **Shaders have their own module.** Unreal needs it before the engine starts, which is too early for the rest of the plugin.
 - **`backdrop-filter: blur()` also blurs the game, with Slate's own background blur.** RmlUi only sees the document, so when the
   renderer records, it lists the elements whose backdrop filter blurs, and every paint adds a Slate post-process blur for each

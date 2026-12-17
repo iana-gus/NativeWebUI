@@ -89,6 +89,7 @@ private:
 
 	TUniquePtr<Rml::SystemInterface> System;
 	TUniquePtr<Rml::FileInterface> Files;
+	TUniquePtr<Rml::FontEngineInterface> Fonts;
 	TUniquePtr<FNativeWebUIRenderer> Renderer;
 	TUniquePtr<Rml::ElementInstancer> DocumentInstancer;
 	/** Released after RmlUi shuts down, which releases the elements that use it. */

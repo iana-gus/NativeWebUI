@@ -29,6 +29,7 @@
 #include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
+#include "Misc/OutputDeviceRedirector.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "NativeWebUIBenchmark.h"
@@ -1566,6 +1567,109 @@ bool FNativeWebUILanguagesTest::RunTest(const FString&)
 	TestTrue(TEXT("Korean"), GetSize(TEXT("korean")).X > 30);
 	TestTrue(TEXT("Thai"), GetSize(TEXT("thai")).X > 20);
 	TestTrue(TEXT("Long Japanese text uses two lines"), GetSize(TEXT("box")).Y > GetSize(TEXT("chinese")).Y * 1.8f);
+	return true;
+}
+
+namespace
+{
+	/** Keeps what the plugin logs at Log verbosity or above while it exists. */
+	struct FLogCapture final : FOutputDevice
+	{
+		FLogCapture() { GLog->AddOutputDevice(this); }
+		virtual ~FLogCapture() override { GLog->RemoveOutputDevice(this); }
+
+		virtual bool CanBeUsedOnAnyThread() const override { return true; }
+		virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+		virtual void Serialize(const TCHAR* Text, ELogVerbosity::Type, const FName& Category) override
+		{
+			if (Category == LogNativeWebUI.GetCategoryName())
+			{
+				FScopeLock Lock(&Mutex);
+				Lines.Add(Text);
+			}
+		}
+
+		int32 Num()
+		{
+			GLog->Flush();
+			FScopeLock Lock(&Mutex);
+			return Lines.Num();
+		}
+
+		/** Counts the lines from First on that contain Part. */
+		int32 Count(const TCHAR* Part, int32 First = 0)
+		{
+			GLog->Flush();
+			FScopeLock Lock(&Mutex);
+			int32 Count = 0;
+			for (int32 Index = First; Index < Lines.Num(); ++Index)
+			{
+				Count += Lines[Index].Contains(Part);
+			}
+			return Count;
+		}
+
+	private:
+		FCriticalSection Mutex;
+		TArray<FString> Lines;
+	};
+}
+
+/**
+ * Documents can declare the same variable font, with or without a weight. RmlUi 6.3 freed a variable font's file when the first of
+ * its named instances was already loaded, then read the freed memory for the next instance ("FreeType error 2"). An error fails the
+ * test. A declaration that only repeats one already loaded is not logged again.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeWebUIVariableFontTest, "NativeWebUI.VariableFont",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FNativeWebUIVariableFontTest::RunTest(const FString&)
+{
+	// Without a weight, every named instance of the font loads, as for a page that declares a variable font once.
+	const auto MakeDocument = [](const TCHAR* Family, const TCHAR* FontFaces) {
+		return FString::Printf(TEXT(R"(<rml><head><style>%s
+			body { width: 400px; height: 200px; background-color: #000000; color: #ffffff; font-size: 40px; font-family: %s; }
+			div { display: block; position: absolute; top: 20px; }
+			#thin { left: 20px; font-weight: 100; }
+			#black { left: 220px; font-weight: 900; }
+			</style></head><body><div id="thin">AAA</div><div id="black">AAA</div></body></rml>)"), FontFaces, Family);
+	};
+	const TCHAR* FontFace = TEXT(R"(@font-face { font-family: TestVariable; src: /NativeWebUI/Tests/NativeWebUITestVariable.ttf; })");
+
+	FLogCapture Log;
+	TSharedRef<SNativeWebUI> First = SNew(SNativeWebUI);
+	First->LoadMarkup(MakeDocument(TEXT("TestVariable"), FontFace));
+	const int32 AfterFirst = Log.Num();
+	TSharedRef<SNativeWebUI> Second = SNew(SNativeWebUI);
+	Second->LoadMarkup(MakeDocument(TEXT("TestVariable"), FontFace));
+	TestEqual(TEXT("The second document's declaration is not logged"), Log.Count(TEXT("Font face"), AfterFirst), 0);
+
+	// One weight first, then all of them: the first instance is already loaded when the others are.
+	TSharedRef<SNativeWebUI> Overlapping = SNew(SNativeWebUI);
+	Overlapping->LoadMarkup(MakeDocument(TEXT("TestVariableOverlap"), TEXT(R"(
+		@font-face { font-family: TestVariableOverlap; src: /NativeWebUI/Tests/NativeWebUITestVariable.ttf; font-weight: 100; }
+		@font-face { font-family: TestVariableOverlap; src: /NativeWebUI/Tests/NativeWebUITestVariable.ttf; })")));
+	TestEqual(TEXT("A face that is already loaded is not logged"), Log.Count(TEXT("already loaded")), 0);
+
+	// The letter A's bar is 9 times as wide at weight 900 as at 100.
+	for (const TSharedRef<SNativeWebUI>& Widget : { Second, Overlapping })
+	{
+		const FScreenshot Screenshot(*this, Widget, Widget == Second ? TEXT("VariableFont.png") : TEXT("VariableFontOverlap.png"));
+		const auto GetInk = [&](const TCHAR* Id) {
+			const FBox2f Box = Widget->GetElementBounds(Id).Get(FBox2f(ForceInit));
+			int64 Ink = 0;
+			for (int32 Y = FMath::Max(0, FMath::FloorToInt32(Box.Min.Y)); Y < FMath::Min(200, FMath::CeilToInt32(Box.Max.Y)); ++Y)
+			{
+				for (int32 X = FMath::Max(0, FMath::FloorToInt32(Box.Min.X)); X < FMath::Min(400, FMath::CeilToInt32(Box.Max.X)); ++X)
+				{
+					Ink += Screenshot.Get(X, Y).R;
+				}
+			}
+			return Ink;
+		};
+		const int64 Thin = GetInk(TEXT("thin"));
+		const int64 Black = GetInk(TEXT("black"));
+		TestTrue(FString::Printf(TEXT("Weight 900 is darker than weight 100 (%lld and %lld)"), Black, Thin), Thin > 0 && Black > Thin * 4);
+	}
 	return true;
 }
 

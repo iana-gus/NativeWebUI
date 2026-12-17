@@ -823,6 +823,10 @@ h1 { font-family: Title; }
 Give `font-family` one name. A list such as `Title, sans-serif` makes the text disappear. In C++, `NativeWebUI::LoadFont` in
 `NativeWebUIFonts.h` loads a font for every document.
 
+A variable font with named instances, such as Light, Regular and Bold, needs one `@font-face` without `font-weight`, which loads
+every instance at its weight. Stylesheets and documents can declare the same font again; it is only loaded once. `src` is the
+path itself, not `url(...)`.
+
 Font files are plain files, so include their folder when [packaging](#packaging-a-game).
 
 ### Images

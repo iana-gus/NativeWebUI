@@ -11,6 +11,8 @@ approach first saves work on both sides. [docs/architecture.md](docs/architectur
 - Unreal Engine 5.8. The launcher version is enough.
 - Visual Studio with the C++ tools for games ("Game development with C++").
 - [Node.js](https://nodejs.org), only to change the React package or the demo's components.
+- Python with [fontTools](https://github.com/fonttools/fonttools) (MIT), only to change the variable font that the tests use, which
+  `Build/MakeTestFont.py` writes.
 - Windows. The plugin itself and the React build script (`Plugins/NativeWebUI/React/Build.mjs`) are written for every platform
   Unreal supports, but they and the tests have only been run on Windows so far.
 

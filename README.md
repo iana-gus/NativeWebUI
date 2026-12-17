@@ -290,4 +290,4 @@ Portions of this software are copyright © 2000-2014 The FreeType Project (www.f
 It links the FreeType library and the Enhanced Input plugin that ship with Unreal Engine.
 Native Web UI for CommonUI links the CommonUI plugin, which also ships with Unreal Engine.
 Built scripts contain [Preact](https://github.com/preactjs/preact) (MIT). The build tools, esbuild (MIT) and TypeScript
-(Apache 2.0), are not shipped.
+(Apache 2.0), are not shipped, nor is fontTools (MIT), which makes a font for the tests.

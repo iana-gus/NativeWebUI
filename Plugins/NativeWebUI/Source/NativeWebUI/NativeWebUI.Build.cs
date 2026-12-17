@@ -21,13 +21,14 @@ public class NativeWebUI : ModuleRules
 			PrivateDependencyModuleNames.AddRange(new string[] { "Projects", "WorkspaceMenuStructure" });
 		}
 
-		// Stylesheets and markup are plain files, so they must be staged explicitly. The benchmark's scenes and the showcase screens that
-		// the tests draw are left out of Shipping, like the benchmark and the tests themselves.
+		// Stylesheets and markup are plain files, so they must be staged explicitly. The benchmark's scenes, the showcase screens that
+		// the tests draw and the tests' font are left out of Shipping, like the benchmark and the tests themselves.
 		RuntimeDependencies.Add("$(PluginDir)/Content/Base.rcss", StagedFileType.UFS);
 		if (Target.Configuration != UnrealTargetConfiguration.Shipping)
 		{
 			RuntimeDependencies.Add("$(PluginDir)/Content/Benchmark/...", StagedFileType.UFS);
 			RuntimeDependencies.Add("$(PluginDir)/Content/Showcase/...", StagedFileType.UFS);
+			RuntimeDependencies.Add("$(PluginDir)/Content/Tests/NativeWebUITestVariable.ttf", StagedFileType.UFS);
 		}
 	}
 }
